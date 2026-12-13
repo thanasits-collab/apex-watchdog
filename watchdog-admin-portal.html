@@ -63,7 +63,7 @@
             placeholder="กรอก Bearer Token..."
             class="w-full px-4 py-3.5 rounded-2xl bg-slate-950 border border-slate-700 text-sm text-cyan-300 mono focus:border-cyan-400 focus:outline-none" />
         </div>
-        <div id="authErrorMsg" class="hidden p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200"></div>
+        <div id="authErrorMsg" class="hidden p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200 break-words"></div>
         <button id="btnUnlock" type="submit"
           class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-sm font-extrabold text-slate-950 shadow-xl shadow-cyan-500/25 transition">
           🔐 ปลดล็อกเข้าสู่ศูนย์ควบคุม Watchdog
@@ -390,14 +390,31 @@
     jumpMobile('sec_' + sec);
   }
 
-  /* ================= BEARER AUTHENTICATION ================= */
-  async function apiFetch(url, options = {}) {
+  /* ================= BEARER AUTHENTICATION (WITH AUTO-RETRY ON COLD START) ================= */
+  async function apiFetch(url, options = {}, retries = 2) {
     const headers = Object.assign({
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + bearerToken
+      'Authorization': 'Bearer ' + bearerToken,
+      'X-Watchdog-Token': bearerToken
     }, options.headers || {});
+
     const res = await fetch(url, Object.assign({}, options, { headers }));
-    const data = await res.json().catch(() => ({ ok: false, message: 'Invalid JSON response' }));
+    const rawText = await res.text();
+
+    // หาก Render กำลังตื่นจาก Sleep หรือสลับ Container (502/503/504) ให้ลองใหม่ให้อัตโนมัติ
+    if ([502, 503, 504].includes(res.status) && retries > 0) {
+      await new Promise(r => setTimeout(r, 1800));
+      return apiFetch(url, options, retries - 1);
+    }
+
+    let data = null;
+    try {
+      data = JSON.parse(rawText);
+    } catch (_) {
+      const preview = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+      throw new Error(`Server ตอบกลับไม่ใช่ JSON (HTTP ${res.status}): ${preview || 'Empty response'}`);
+    }
+
     if (res.status === 401 || res.status === 429) {
       lockConsole(data.message || 'Session expired or rate limited');
       throw new Error(data.message || 'Unauthorized');
@@ -412,7 +429,7 @@
     const btn = document.getElementById('btnUnlock');
     const errEl = document.getElementById('authErrorMsg');
     btn.disabled = true;
-    btn.textContent = '⏳ กำลังตรวจสอบสิทธิ์...';
+    btn.textContent = '⏳ กำลังเชื่อมต่อ Watchdog Server...';
     errEl.classList.add('hidden');
 
     bearerToken = token;
@@ -460,7 +477,7 @@
     pollTimer = setInterval(async () => {
       if (!bearerToken) return;
       try {
-        const data = await apiFetch('/api/admin/state');
+        const data = await apiFetch('/api/admin/state', {}, 0);
         if (data && data.ok) {
           consoleState = data;
           renderAll();
