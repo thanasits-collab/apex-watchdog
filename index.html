@@ -801,16 +801,16 @@
     <!-- Admin Workspace (10 Full-Control Tabs) -->
     <div id="adminWorkspace" class="hidden space-y-5">
       <div class="flex flex-wrap gap-2">
-        <button type="button" onclick="switchAdminTab('orders')"    class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-slate-950" data-tab="orders">1. ตรวจสลิป &amp; อนุมัติ</button>
-        <button type="button" onclick="switchAdminTab('analytics')" class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="analytics">2. กราฟวิเคราะห์ &amp; รายได้</button>
-        <button type="button" onclick="switchAdminTab('watchdog')"  class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="watchdog">3. Watchdog Key 12 หลัก</button>
-        <button type="button" onclick="switchAdminTab('software')"  class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="software">4. ซอฟต์แวร์ &amp; ไฟล์</button>
-        <button type="button" onclick="switchAdminTab('packages')"  class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="packages">5. แพ็กเกจ &amp; 10 แรงค์</button>
-        <button type="button" onclick="switchAdminTab('promos')"    class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="promos">6. โฆษณา &amp; ป๊อปอัพโค้ดส่วนลด</button>
-        <button type="button" onclick="switchAdminTab('reviews')"   class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="reviews">7. อนุมัติรีวิว</button>
-        <button type="button" onclick="switchAdminTab('chat')"      class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="chat">8. แชทลูกค้า 24 ชม.</button>
-        <button type="button" onclick="switchAdminTab('users')"     class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="users">9. สมาชิก &amp; OTP</button>
-        <button type="button" onclick="switchAdminTab('settings')"  class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300" data-tab="settings">10. ไลฟ์สด / API ตรวจสลิป / ตั้งค่า</button>
+        <button type="button" data-tab="orders"    onclick="switchAdminTab('orders')"    class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-slate-950">1. ตรวจสลิป &amp; อนุมัติ</button>
+        <button type="button" data-tab="analytics" onclick="switchAdminTab('analytics')" class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">2. กราฟ &amp; รายได้</button>
+        <button type="button" data-tab="watchdog"  onclick="switchAdminTab('watchdog')"  class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">3. Watchdog Keys</button>
+        <button type="button" data-tab="software"  onclick="switchAdminTab('software')"  class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">4. ซอฟต์แวร์ &amp; อัปโหลด</button>
+        <button type="button" data-tab="packages"  onclick="switchAdminTab('packages')"  class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">5. แพ็กเกจ &amp; 10 แรงค์</button>
+        <button type="button" data-tab="promos"    onclick="switchAdminTab('promos')"    class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">6. โฆษณา &amp; โค้ดส่วนลด</button>
+        <button type="button" data-tab="reviews"   onclick="switchAdminTab('reviews')"   class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">7. อนุมัติรีวิว</button>
+        <button type="button" data-tab="chat"      onclick="switchAdminTab('chat')"      class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">8. แชทลูกค้า 24 ชม.</button>
+        <button type="button" data-tab="users"     onclick="switchAdminTab('users')"     class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">9. สมาชิก &amp; OTP</button>
+        <button type="button" data-tab="settings"  onclick="switchAdminTab('settings')"  class="adm-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">10. ไลฟ์สด / API / Watchdog</button>
       </div>
 
       <div id="adminTabBody" class="glass-panel rounded-3xl p-5 md:p-6"></div>
@@ -2329,7 +2329,7 @@
       const baseTotal = Number(sw.PricePerHourTHB) * hrs;
       const afterPkg = baseTotal * (1 - pkgDisc / 100) * (1 - promoDisc / 100);
       const afterRank = afterPkg * (1 - rankDisc / 100);
-      const finalPrice = Math.max(1, afterRank * (1 - codeDisc / 100));
+      const finalPrice = Math.max(1, Math.round(afterRank * (1 - codeDisc / 100)));
       const avgHr = finalPrice / hrs;
 
       const isFire = p.GlowTheme === "fire";
@@ -2497,13 +2497,14 @@
   }
 
   function logoutCustomer() {
-    safeStorageDel("apex_cust_email");
-    pubState.user = null;
-    pubState.userBookings = [];
-    pubState.userLicenses = [];
-    renderAllFrontend();
-    showToast("ออกจากระบบเรียบร้อย", "info");
-  }
+  safeStorageDel("apex_cust_email");
+  pubState.user = null;
+  pubState.userBookings = [];
+  pubState.userLicenses = [];
+  pubState.userChats = [];
+  renderAllFrontend();
+  showToast("ออกจากระบบเรียบร้อย", "info");
+}
 
   function handleRequestOtp() {
     const userEmail = document.getElementById("inOtpEmail").value.trim();
@@ -2599,11 +2600,12 @@
     document.getElementById("coOrigPrice").textContent = baseTotal > finalTHB ? formatMoney(baseTotal) : "";
     document.getElementById("coFinalPrice").textContent = formatMoney(finalTHB);
 
-    const tags = [];
-    if (pkgDisc > 0) tags.push(`แพ็กเกจ -${pkgDisc}%`);
-    if (rankDisc > 0) tags.push(`แรงค์ ${pubState.user.Rank} -${rankDisc}%`);
-    if (codeDisc > 0) tags.push(`โค้ด ${appliedPromoCodeObj.Code} -${codeDisc}%`);
-    document.getElementById("coDiscountBreakdown").textContent = tags.length ? `ใช้สิทธิ์ส่วนลด: ${tags.join(" + ")}` : "";
+   const tags = [];
+if (pkgDisc > 0) tags.push(`แพ็กเกจ -${pkgDisc}%`);
+if (swPromoDisc > 0) tags.push(`โปรซอฟต์แวร์ -${swPromoDisc}%`);
+if (rankDisc > 0) tags.push(`แรงค์ ${pubState.user.Rank} -${rankDisc}%`);
+if (codeDisc > 0) tags.push(`โค้ด ${appliedPromoCodeObj.Code} -${codeDisc}%`);
+document.getElementById("coDiscountBreakdown").textContent = tags.length ? `ใช้สิทธิ์ส่วนลด: ${tags.join(" + ")}` : "";
   }
 
   async function previewOrderSlip(e) {
