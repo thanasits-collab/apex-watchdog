@@ -1541,16 +1541,14 @@
   function safeStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
   function safeStorageDel(k) { try { localStorage.removeItem(k); } catch (_) {} }
 
- /* ========================================================================= */
-  /* 6. ROBUST BACKEND BRIDGE (VERCEL -> GAS WEB APP + ZERO-CORS + TIMEOUT)    */
   /* ========================================================================= */
-  const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwYlyYb6r8DFtqf_9BPnUJtRHEOMr_qpZ7ZWRCfRy8F1SvEFRx8j1dqxuKXiVd2e0lo/exec";
-
+  /* 6. ROBUST BACKEND BRIDGE WITH TIMEOUT PROTECTION                          */
+  /* ========================================================================= */
   function setConnBadge(mode) {
     const el = document.getElementById("connStatusBadge");
     if (!el) return;
     if (mode === "LIVE") {
-      el.textContent = "● LIVE SHEET";
+      el.textContent = "● LIVE GAS";
       el.className = "px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/40";
     } else if (mode === "PREVIEW") {
       el.textContent = "● PREVIEW DEMO";
@@ -1564,27 +1562,32 @@
   }
 
   function callGas(fnName, args, cb) {
-    // โหมด 1: รันภายใน Google Apps Script HtmlService
     if (typeof google !== "undefined" && google.script && google.script.run) {
       let settled = false;
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
         showToast("เซิร์ฟเวอร์ตอบสนองช้ากว่าปกติ กรุณาลองอีกครั้ง", "warning");
-        if (cb) cb({ ok: false, message: "Request Timeout (20s)" });
-      }, 20000);
+        if (cb) cb({ ok: false, message: "Request Timeout (15s) — โปรดตรวจสอบ Deploy Web App ใน Code.gs" });
+      }, 15000);
 
       try {
         google.script.run
           .withSuccessHandler((res) => {
             if (settled) return;
-            settled = true; clearTimeout(timer);
+            settled = true;
+            clearTimeout(timer);
             setConnBadge("LIVE");
-            if (cb) cb(res || { ok: false, message: "Empty response" });
+            if (res == null) {
+              if (cb) cb({ ok: false, message: "Server คืนค่าว่าง (กรุณาอัปเดต Code.gs เวอร์ชันล่าสุดที่แปลง Date เป็น String แล้ว)" });
+              return;
+            }
+            if (cb) cb(res);
           })
           .withFailureHandler((err) => {
             if (settled) return;
-            settled = true; clearTimeout(timer);
+            settled = true;
+            clearTimeout(timer);
             setConnBadge("ERR");
             const msg = err && err.message ? err.message : "Server Error";
             showToast("Server Error: " + msg, "error");
@@ -1592,71 +1595,47 @@
           })
           [fnName](...(args || []));
       } catch (e) {
-        if (!settled) { settled = true; clearTimeout(timer); if (cb) cb({ ok: false, message: e.message }); }
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          if (cb) cb({ ok: false, message: e.message || "Bridge Error" });
+        }
       }
-      return;
+    } else {
+      setConnBadge("PREVIEW");
+      setTimeout(() => {
+        if (cb) cb(mockFallback(fnName, args || []));
+      }, 120);
     }
-
-    // โหมด 2: รันแยกบน Vercel / Domain ภายนอก -> ยิง POST (text/plain เลี่ยง CORS Preflight 100%)
-    if (GAS_API_URL) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 20000);
-
-      fetch(GAS_API_URL, {
-        method: "POST",
-        mode: "cors",
-        redirect: "follow",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ fn: fnName, args: args || [] }),
-        signal: ctrl.signal
-      })
-        .then(r => {
-          if (!r.ok) throw new Error("HTTP " + r.status);
-          return r.json();
-        })
-        .then(data => {
-          clearTimeout(timer);
-          setConnBadge("LIVE");
-          if (cb) cb(data);
-        })
-        .catch(err => {
-          clearTimeout(timer);
-          setConnBadge("ERR");
-          console.error("Vercel->GAS Fetch Error:", err);
-          showToast("เชื่อมต่อ Google Sheet ไม่สำเร็จ: " + (err.message || "Network Error"), "error");
-          if (cb) cb({ ok: false, message: err.message || "เชื่อมต่อ GAS ไม่สำเร็จ" });
-        });
-      return;
-    }
-
-    // โหมด 3: ออฟไลน์ Demo
-    setConnBadge("PREVIEW");
-    setTimeout(() => { if (cb) cb(mockFallback(fnName, args || [])); }, 120);
-  function callApi(action, payload, cb) {
-    callGas("handleApiAction", [action, payload || {}], cb);
   }
 
-  function loadPublicData() {
-    const savedEmail = safeStorageGet("apex_cust_email") || "";
-    callGas("getPublicState", [savedEmail], (rawRes) => {
-      if (rawRes && rawRes.ok) {
-        pubState = normalizePublicState(rawRes);
-        if (rawRes.watchdogStock) {
-          pubState.watchdogStock = rawRes.watchdogStock;
+  function callApi(action, payload, cb) {
+    const safePayload = Object.assign({}, payload || {}, { client_ip: clientIp });
+    callGas("handleApiAction", [action, safePayload], cb);
+  }
+
+  function loadPublicData(email) {
+    const savedEmail = email || safeStorageGet("apex_cust_email") || "";
+    callGas("getPublicState", [savedEmail], (res) => {
+      if (res && res.ok) {
+        pubState = normalizePublicState(res);
+        if (!selectedSoftwareId && pubState.software.length > 0) {
+          selectedSoftwareId = pubState.software[0].SoftwareID;
         }
-        if (
-          !selectedSoftwareId ||
-          !(pubState.software || []).some(s => s.SoftwareID === selectedSoftwareId)
-        ) {
-          if (pubState.software && pubState.software.length) {
-            selectedSoftwareId = pubState.software[0].SoftwareID;
-          }
+        if (pubState.user) {
+          const uIdx = (pubState.ranks || []).findIndex(r => r.RankName === pubState.user.Rank);
+          if (uIdx >= 0) selectedPreviewRankIdx = uIdx;
         }
         renderAllFrontend();
+        maybeShowPromoPopup();
+      } else {
+        // Still render default UI so user is NEVER stuck on blank/frozen screen
+        renderAllFrontend();
       }
-      maybeShowPromoPopup();
     });
-  } ========================================================================= */
+  }
+
+  /* ========================================================================= */
   /* 7. PROMO CODE & ADVERTISEMENTS (BOTH ON-PAGE SHOWCASE & POPUP CAROUSEL)   */
   /* ========================================================================= */
   function getActivePromosList() {
