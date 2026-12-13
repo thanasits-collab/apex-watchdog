@@ -1,11 +1,14 @@
 {
-  "name": "apex-watchdog",
-  "version": "1.0.0",
+  "name": "apex-watchdog-server",
+  "version": "8.0.0",
+  "description": "APEX Software Rent Tool - Watchdog & License Control Server",
   "main": "license-backend-watchdog.js",
-  "scripts": {
-    "start": "node license-backend-watchdog.js"
+  "engines": {
+    "node": ">=18.0.0"
   },
-  "dependencies": {
-    "express": "^4.19.2"
-  }
+  "scripts": {
+    "start": "node license-backend-watchdog.js",
+    "dev": "node license-backend-watchdog.js"
+  },
+  "dependencies": {}
 }
