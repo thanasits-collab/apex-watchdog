@@ -1541,7 +1541,7 @@
   function safeStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
   function safeStorageDel(k) { try { localStorage.removeItem(k); } catch (_) {} }
 
-  /* ========================================================================= */
+ /* ========================================================================= */
   /* 6. ROBUST BACKEND BRIDGE (VERCEL -> GAS WEB APP + ZERO-CORS + TIMEOUT)    */
   /* ========================================================================= */
   const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwYlyYb6r8DFtqf_9BPnUJtRHEOMr_qpZ7ZWRCfRy8F1SvEFRx8j1dqxuKXiVd2e0lo/exec";
@@ -1632,8 +1632,31 @@
     // โหมด 3: ออฟไลน์ Demo
     setConnBadge("PREVIEW");
     setTimeout(() => { if (cb) cb(mockFallback(fnName, args || [])); }, 120);
+  function callApi(action, payload, cb) {
+    callGas("handleApiAction", [action, payload || {}], cb);
   }
-  /* ========================================================================= */
+
+  function loadPublicData() {
+    const savedEmail = safeStorageGet("apex_cust_email") || "";
+    callGas("getPublicState", [savedEmail], (rawRes) => {
+      if (rawRes && rawRes.ok) {
+        pubState = normalizePublicState(rawRes);
+        if (rawRes.watchdogStock) {
+          pubState.watchdogStock = rawRes.watchdogStock;
+        }
+        if (
+          !selectedSoftwareId ||
+          !(pubState.software || []).some(s => s.SoftwareID === selectedSoftwareId)
+        ) {
+          if (pubState.software && pubState.software.length) {
+            selectedSoftwareId = pubState.software[0].SoftwareID;
+          }
+        }
+        renderAllFrontend();
+      }
+      maybeShowPromoPopup();
+    });
+  } ========================================================================= */
   /* 7. PROMO CODE & ADVERTISEMENTS (BOTH ON-PAGE SHOWCASE & POPUP CAROUSEL)   */
   /* ========================================================================= */
   function getActivePromosList() {
