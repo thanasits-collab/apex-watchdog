@@ -1,0 +1,11 @@
+{
+  "name": "apex-watchdog",
+  "version": "1.0.0",
+  "main": "license-backend-watchdog.js",
+  "scripts": {
+    "start": "node license-backend-watchdog.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
