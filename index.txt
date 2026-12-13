@@ -8,6 +8,82 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Prompt:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
+    /* ========================================================================= */
+/* NEON HIGH-INTENSITY UPGRADE & LIVE SHEET TOP-RIGHT PILL                   */
+/* ========================================================================= */
+:root {
+  --nh-cyan: #00f0ff;
+  --nh-emerald: #00ff9d;
+  --nh-magenta: #ff2bd6;
+  --nh-amber: #ffb800;
+}
+
+.glass-panel {
+  border-color: rgba(0, 240, 255, 0.28);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.65),
+    0 0 28px rgba(0, 240, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.glow-card {
+  border-color: rgba(0, 240, 255, 0.22);
+}
+.glow-card:hover {
+  border-color: var(--card-border, #00f0ff);
+  box-shadow:
+    0 0 26px -4px var(--card-shadow, rgba(0, 240, 255, 0.6)),
+    0 18px 44px -10px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Top-Right LIVE SHEET High-Contrast Neon Pill */
+.live-sheet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  transition: all 0.25s ease;
+  white-space: nowrap;
+}
+.live-sheet-pill.is-live {
+  color: #00ff9d;
+  background: rgba(0, 255, 157, 0.14);
+  border: 1px solid rgba(0, 255, 157, 0.78);
+  box-shadow: 0 0 18px rgba(0, 255, 157, 0.45), inset 0 0 8px rgba(0, 255, 157, 0.2);
+  text-shadow: 0 0 10px rgba(0, 255, 157, 0.85);
+}
+.live-sheet-pill.is-sync {
+  color: #00f0ff;
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.55);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.3);
+}
+.live-sheet-pill.is-demo {
+  color: #ffb800;
+  background: rgba(255, 184, 0, 0.14);
+  border: 1px solid rgba(255, 184, 0, 0.65);
+  box-shadow: 0 0 14px rgba(255, 184, 0, 0.3);
+}
+.live-sheet-pill.is-err {
+  color: #ff4d6d;
+  background: rgba(255, 77, 109, 0.16);
+  border: 1px solid rgba(255, 77, 109, 0.75);
+  box-shadow: 0 0 16px rgba(255, 77, 109, 0.35);
+}
+.live-sheet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+  animation: liveBlink 1.1s infinite;
+}
     :root {
       --bg-base: #040711;
       --neon-cyan: #22d3ee;
@@ -309,7 +385,6 @@
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-display text-lg md:text-xl font-extrabold tracking-tight text-white">APEX SOFTWARE RENT TOOL</span>
             <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/35">PRO v8.0</span>
-            <span id="connStatusBadge" class="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-slate-800 text-slate-300 border border-slate-700">SYNCING...</span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block">แพลตฟอร์มเช่าสิทธิ์ซอฟต์แวร์วิเคราะห์กราฟระดับสถาบัน &amp; Session License Key 12 หลัก</p>
         </div>
@@ -348,8 +423,15 @@
           <button type="button" onclick="logoutCustomer()" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-xs font-bold text-rose-300">ออก</button>
         </div>
 
-        <button type="button" onclick="openAdminPortal()" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 transition">
+       <button type="button" onclick="openAdminPortal()" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 transition">
           🛡️ Admin
+        </button>
+
+        <!-- TOP-RIGHT LIVE SHEET STATUS BADGE -->
+        <button type="button" id="connStatusBadge" onclick="manualReconnectSheet()" title="คลิกเพื่อตรวจสอบและซิงก์ Google Sheet ใหม่"
+          class="live-sheet-pill is-sync">
+          <span class="live-sheet-dot"></span>
+          <span id="connStatusText">SYNCING...</span>
         </button>
       </div>
     </div>
@@ -1542,34 +1624,104 @@
   function safeStorageDel(k) { try { localStorage.removeItem(k); } catch (_) {} }
 
   /* ========================================================================= */
-  /* 6. ROBUST BACKEND BRIDGE WITH TIMEOUT PROTECTION                          */
+  /* 6. LIVE SHEET BRIDGE (GITHUB PAGES + GAS DUAL MODE + AUTO FALLBACK)       */
   /* ========================================================================= */
-  function setConnBadge(mode) {
+  const GAS_API_URL =
+    "https://script.google.com/macros/s/AKfycbwYlyYb6r8DFtqf_9BPnUJtRHEOMr_qpZ7ZWRCfRy8F1SvEFRx8j1dqxuKXiVd2e0lo/exec";
+
+  let lastSheetSyncAt = 0;
+
+  function setConnBadge(mode, detailText = "") {
     const el = document.getElementById("connStatusBadge");
-    if (!el) return;
+    const txt = document.getElementById("connStatusText");
+    if (!el || !txt) return;
+
     if (mode === "LIVE") {
-      el.textContent = "● LIVE GAS";
-      el.className = "px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/40";
+      lastSheetSyncAt = Date.now();
+      el.className = "live-sheet-pill is-live";
+      txt.textContent = "LIVE SHEET";
+      el.title = "เชื่อมต่อ Google Sheet จริงแล้ว (คลิกเพื่อรีซิงก์)";
+    } else if (mode === "SYNC") {
+      el.className = "live-sheet-pill is-sync";
+      txt.textContent = "SYNCING...";
+      el.title = "กำลังเชื่อมต่อ Google Sheet...";
     } else if (mode === "PREVIEW") {
-      el.textContent = "● PREVIEW DEMO";
-      el.className = "px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40";
+      el.className = "live-sheet-pill is-demo";
+      txt.textContent = "PREVIEW DEMO";
+      el.title = detailText || "ทำงานในโหมดทดสอบออฟไลน์";
       const hint = document.getElementById("admPreviewHint");
       if (hint) hint.classList.remove("hidden");
     } else {
-      el.textContent = "⚠ RETRYING";
-      el.className = "px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/40";
+      el.className = "live-sheet-pill is-err";
+      txt.textContent = "RETRY SHEET";
+      el.title = detailText || "เชื่อมต่อไม่สำเร็จ คลิกเพื่อลองใหม่";
+    }
+  }
+
+  function manualReconnectSheet() {
+    setConnBadge("SYNC");
+    showToast("กำลังซิงก์ข้อมูลจาก Google Sheet...", "info");
+    loadPublicData();
+  }
+
+  async function fetchGasEndpoint(fnName, args) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18000);
+
+    try {
+      // ใช้ text/plain เพื่อหลีกเลี่ยง CORS preflight (OPTIONS) ของ Google Apps Script
+      const resp = await fetch(GAS_API_URL, {
+        method: "POST",
+        mode: "cors",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ fn: fnName, args: args || [] }),
+        signal: controller.signal
+      });
+      const rawText = await resp.text();
+      clearTimeout(timer);
+
+      let parsed = null;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch (_) {
+        // กรณีเรียก getPublicState แล้ว POST คืน HTML ให้ลอง GET Fallback ทันที
+        if (fnName === "getPublicState") {
+          const emailParam = encodeURIComponent((args && args[0]) || "");
+          const gResp = await fetch(`${GAS_API_URL}?fn=getPublicState&email=${emailParam}`, {
+            method: "GET",
+            mode: "cors",
+            redirect: "follow"
+          });
+          const gText = await gResp.text();
+          parsed = JSON.parse(gText);
+        } else {
+          throw new Error("GAS คืนค่าไม่ใช่ JSON — โปรดตรวจสอบ Deploy Web App (Anyone)");
+        }
+      }
+
+      if (parsed && typeof parsed === "object") {
+        setConnBadge("LIVE");
+        return parsed;
+      }
+      throw new Error("Empty JSON response from GAS");
+    } catch (err) {
+      clearTimeout(timer);
+      throw err;
     }
   }
 
   function callGas(fnName, args, cb) {
+    // โหมด 1: รันฝังอยู่ใน Google Apps Script Web App โดยตรง
     if (typeof google !== "undefined" && google.script && google.script.run) {
       let settled = false;
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
+        setConnBadge("ERR", "Timeout 18s");
         showToast("เซิร์ฟเวอร์ตอบสนองช้ากว่าปกติ กรุณาลองอีกครั้ง", "warning");
-        if (cb) cb({ ok: false, message: "Request Timeout (15s) — โปรดตรวจสอบ Deploy Web App ใน Code.gs" });
-      }, 15000);
+        if (cb) cb({ ok: false, message: "Request Timeout (18s)" });
+      }, 18000);
 
       try {
         google.script.run
@@ -1579,7 +1731,7 @@
             clearTimeout(timer);
             setConnBadge("LIVE");
             if (res == null) {
-              if (cb) cb({ ok: false, message: "Server คืนค่าว่าง (กรุณาอัปเดต Code.gs เวอร์ชันล่าสุดที่แปลง Date เป็น String แล้ว)" });
+              if (cb) cb({ ok: false, message: "Server คืนค่าว่าง" });
               return;
             }
             if (cb) cb(res);
@@ -1588,8 +1740,8 @@
             if (settled) return;
             settled = true;
             clearTimeout(timer);
-            setConnBadge("ERR");
             const msg = err && err.message ? err.message : "Server Error";
+            setConnBadge("ERR", msg);
             showToast("Server Error: " + msg, "error");
             if (cb) cb({ ok: false, message: msg });
           })
@@ -1598,15 +1750,39 @@
         if (!settled) {
           settled = true;
           clearTimeout(timer);
+          setConnBadge("ERR", e.message);
           if (cb) cb({ ok: false, message: e.message || "Bridge Error" });
         }
       }
-    } else {
-      setConnBadge("PREVIEW");
-      setTimeout(() => {
-        if (cb) cb(mockFallback(fnName, args || []));
-      }, 120);
+      return;
     }
+
+    // โหมด 2: รันบน GitHub Pages / External Domain -> ยิงเข้า GAS Web App โดยตรง
+    if (GAS_API_URL && GAS_API_URL.startsWith("https://script.google.com/")) {
+      fetchGasEndpoint(fnName, args || [])
+        .then((res) => {
+          if (cb) cb(res);
+        })
+        .catch((err) => {
+          console.warn("LIVE SHEET fetch failed:", fnName, err);
+          const msg = err && err.message ? err.message : "Network/CORS Error";
+          setConnBadge("ERR", msg);
+          if (fnName === "getPublicState") {
+            // ใช้ข้อมูล Seed/Demo ชั่วคราวไม่ให้หน้าเว็บค้าง แต่คงสถานะปุ่มให้กด Retry ได้
+            if (cb) cb(mockFallback(fnName, args || []));
+          } else {
+            showToast("เชื่อมต่อ Google Sheet ไม่สำเร็จ: " + msg, "error");
+            if (cb) cb({ ok: false, message: msg });
+          }
+        });
+      return;
+    }
+
+    // โหมด 3: ออฟไลน์ไม่มี GAS_API_URL
+    setConnBadge("PREVIEW");
+    setTimeout(() => {
+      if (cb) cb(mockFallback(fnName, args || []));
+    }, 120);
   }
 
   function callApi(action, payload, cb) {
@@ -1629,12 +1805,10 @@
         renderAllFrontend();
         maybeShowPromoPopup();
       } else {
-        // Still render default UI so user is NEVER stuck on blank/frozen screen
         renderAllFrontend();
       }
     });
   }
-
   /* ========================================================================= */
   /* 7. PROMO CODE & ADVERTISEMENTS (BOTH ON-PAGE SHOWCASE & POPUP CAROUSEL)   */
   /* ========================================================================= */
@@ -3425,7 +3599,59 @@
       qrImageUrl: document.getElementById("cfgQrUrl").value.trim()
     }, "บันทึกการตั้งค่าระบบและ WATCHDOG_SECRET เรียบร้อย!");
   }
+/* ========================================================================= */
+  /* 17B. WATCHDOG CONSOLE ACTIONS (MATCHING Code.gs 100%)                     */
+  /* ========================================================================= */
+  function fetchWatchdogConsoleState(cb) {
+    callApi("watchdog_console_state", {
+      adminEmail: adminCreds.email,
+      adminPassword: adminCreds.password,
+      secret: (adminState && adminState.config && adminState.config.watchdogSecret) || ""
+    }, (res) => {
+      if (cb) cb(res);
+    });
+  }
 
+  function watchdogConsoleGenerateKeys(softwareId, hours, count) {
+    callApi("watchdog_console_generate_keys", {
+      adminEmail: adminCreds.email,
+      adminPassword: adminCreds.password,
+      secret: (adminState && adminState.config && adminState.config.watchdogSecret) || "",
+      softwareId: softwareId || "",
+      hours: Number(hours || 1),
+      count: Number(count || 5)
+    }, (res) => {
+      if (!res || !res.ok) return showToast((res && res.message) || "สร้าง Key ไม่สำเร็จ", "error");
+      showToast("Watchdog Console สร้าง Key สำรองเรียบร้อย!", "success");
+      refreshAdminData(false);
+    });
+  }
+
+  function watchdogConsoleKillKey(licenseKey12, reason = "Killed via Admin Portal") {
+    callApi("watchdog_console_kill_key", {
+      adminEmail: adminCreds.email,
+      adminPassword: adminCreds.password,
+      secret: (adminState && adminState.config && adminState.config.watchdogSecret) || "",
+      licenseKey12,
+      reason
+    }, (res) => {
+      if (!res || !res.ok) return showToast((res && res.message) || "ตัดสิทธิ์ Key ไม่สำเร็จ", "error");
+      showToast(`ตัดสิทธิ์ ${licenseKey12} ผ่าน Watchdog เรียบร้อย`, "success");
+      refreshAdminData(false);
+    });
+  }
+
+  function watchdogConsoleSaveConfig(partialCfg) {
+    callApi("watchdog_console_save_config", Object.assign({}, partialCfg || {}, {
+      adminEmail: adminCreds.email,
+      adminPassword: adminCreds.password,
+      secret: (adminState && adminState.config && adminState.config.watchdogSecret) || ""
+    }), (res) => {
+      if (!res || !res.ok) return showToast((res && res.message) || "บันทึกตั้งค่า Watchdog ไม่สำเร็จ", "error");
+      showToast("บันทึกการตั้งค่า Watchdog ลง Google Sheet แล้ว", "success");
+      refreshAdminData(false);
+    });
+  }
   /* ========================================================================= */
   /* 18. COMPLETE LOCAL PREVIEW FALLBACK (ZERO-FREEZE OFFLINE DEMO ENGINE)     */
   /* ========================================================================= */
