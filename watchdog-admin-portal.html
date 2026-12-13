@@ -466,7 +466,7 @@
           renderAll();
         }
       } catch (_) {}
-    }, 4000); // รีเฟรชสถานะ MT5 Pulse & รายได้ทุก 4 วินาที
+    }, 4000);
   }
 
   function formatCountdown(ms) {
@@ -478,7 +478,6 @@
     return `${h}:${m}:${s}`;
   }
 
-  // นาฬิกาเรียลไทม์เวลาไทย (Asia/Bangkok) + นับถอยหลังทุก Key ทุก 1 วินาที
   setInterval(() => {
     const now = Date.now() + serverClockOffsetMs;
     const thTime = new Date(now).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour12: false });
@@ -498,7 +497,6 @@
     document.getElementById('cfgWdSecret').value = cfg.watchdogSecret || '';
     document.getElementById('mt5EndpointUrl').textContent = window.location.origin + '/api/watchdog/bot-sync';
 
-    // เติมตัวเลือกซอฟต์แวร์และแพ็กเกจจาก GAS
     const swSel = document.getElementById('genSoftwareSelect');
     const currentSw = swSel.value;
     const swList = consoleState.software || [];
@@ -757,7 +755,6 @@
     }
   }
 
-  // Auto-unlock หากมี Token ค้างใน sessionStorage
   if (bearerToken) {
     document.getElementById('bearerInput').value = bearerToken;
     handleTokenUnlock({ preventDefault: () => {} });
