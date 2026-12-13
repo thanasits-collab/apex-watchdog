@@ -1,18 +1,30 @@
 /**
  * ============================================================================
- * APEX SOFTWARE RENT TOOL — ENTERPRISE BACKEND (Code.gs v8.0 Vercel-Ready)
- * รองรับ: Google Sheet Database + Vercel External Frontend (Zero-CORS) + Watchdog
+ * APEX SOFTWARE RENT TOOL — ENTERPRISE BACKEND (Code.gs v8.5 Production)
+ * ============================================================================
+ * 1. เชื่อมต่อ Google Sheet ID: 18Zjq8Pz_LRMdSln1b_h6q3z2JUNBCFWZ8fLRoxvQlbY
+ * 2. เก็บไฟล์สลิป / รูปแชท / รูปโปรไฟล์ / .EX5 ลง Google Drive Folder ID:
+ *    11FS1rfy7J93-TZPpLwqADxfBItjOWq9h
+ * 3. รองรับ Vercel Frontend (https://apex-solfware.vercel.app/) ทั้ง GET & POST (Zero-CORS)
+ * 4. บังคับดึงสต็อก Session License Key 12 หลัก (Status = AVAILABLE) จากคลัง
+ *    Watchdog Admin Portal เท่านั้น (ป้องกันการออก Key นอกระบบ 100%)
+ * 5. รองรับ Watchdog Admin Portal แบบ Direct Cloud Sync (ตัดปัญหา Port Error 100%)
  * ============================================================================
  */
 
-// หากต้องการผูกกับ Google Sheet เฉพาะไฟล์ ให้ใส่ Spreadsheet ID ที่นี่ (เว้นว่าง = ใช้ Sheet ที่ผูกกับโปรเจกต์ปัจจุบัน)
-const SPREADSHEET_ID = "";
+// ==================== CONFIGURATION CONSTANTS ====================
+const SPREADSHEET_ID   = "18Zjq8Pz_LRMdSln1b_h6q3z2JUNBCFWZ8fLRoxvQlbY";
+const DRIVE_FOLDER_ID  = "11FS1rfy7J93-TZPpLwqADxfBItjOWq9h";
 const DRIVE_FOLDER_NAME = "APEX_SOFTWARE_UPLOADS";
 
-// บัญชี Super Admin เริ่มต้น (ระบบจะสร้างให้อัตโนมัติครั้งแรกที่รัน หากยังไม่มีในชีท Admins)
+// บัญชี Super Admin เริ่มต้น (สร้างอัตโนมัติในชีท Admins หากยังไม่มี)
 const DEFAULT_SUPER_ADMIN_EMAIL = "Tns.thanasit@gmail.com";
-const DEFAULT_SUPER_ADMIN_PASS  = "ApexAdmin@2026"; // แนะนำให้เปลี่ยนรหัสผ่านในชีท Admins หรือแก้ตรงนี้ก่อน Deploy
+const DEFAULT_SUPER_ADMIN_PASS  = "ApexAdmin@2026";
 
+// รหัส Watchdog Secret เริ่มต้น (ซิงค์ตรงกันระหว่าง Code.gs <-> Watchdog Admin Portal)
+const DEFAULT_WATCHDOG_SECRET   = "AX_WD_8F4K9M2P7X3Q6R5N1V9B2C8D";
+
+// โครงสร้างทั้ง 12 แท็บใน Google Sheets (ปรับ Header ให้อัตโนมัติหากมีคอลัมน์ขาด)
 const SHEET_SCHEMAS = {
   Config:     ["Key", "Value"],
   Software:   ["SoftwareID", "CodeName", "DisplayName", "Tagline", "Description", "Features", "PricePerHourTHB", "PromoDiscountPct", "Version", "FileName", "DownloadUrl", "BadgeColor", "CoverImageUrl"],
@@ -22,42 +34,78 @@ const SHEET_SCHEMAS = {
   Users:      ["UserID", "FullName", "Email", "Phone", "PasswordHash", "Rank", "TotalSpendTHB", "BonusHours", "AvatarUrl", "OtpCode", "CreatedAt"],
   Admins:     ["AdminID", "Name", "Email", "PasswordHash", "Role", "Status", "CreatedAt"],
   Bookings:   ["BookingID", "UserEmail", "SoftwareID", "SoftwareName", "TierName", "Hours", "OriginalTHB", "FinalTHB", "PromoCode", "MT5Account", "Status", "SlipImageUrl", "AiCheckSummary", "LicenseKey12", "ApprovedBy", "CreatedAt"],
-  Licenses:   ["LicenseKey12", "SoftwareID", "SoftwareName", "Hours", "OwnerEmail", "MT5Account", "Status", "ExpiresAtMs", "ActivatedAt", "CreatedAt"],
+  Licenses:   ["LicenseKey12", "SoftwareID", "SoftwareName", "Hours", "OwnerEmail", "MT5Account", "Status", "ExpiresAtMs", "ActivatedAt", "CreatedAt", "Source"],
   Reviews:    ["ReviewID", "UserEmail", "UserName", "UserRank", "UserAvatar", "SoftwareName", "Rating", "Comment", "ImageUrl", "Status", "CreatedAt"],
-  Chats:      ["ChatID", "UserEmail", "SenderRole", "SenderName", "Message", "CreatedAt"],
+  Chats:      ["ChatID", "UserEmail", "SenderRole", "SenderName", "Message", "ImageUrl", "CreatedAt"],
   Analytics:  ["Date", "Visits", "NewUsers", "RevenueTHB"]
 };
 
 /* ============================================================================
- * 1. WEB APP ENTRYPOINTS (รองรับทั้งเปิดใน GAS และเรียก API จาก Vercel / MT5)
+ * 0. ONE-CLICK SETUP & PERMISSION AUTHORIZER (กด Run ครั้งแรกใน Apps Script)
+ * ============================================================================ */
+function setupAndVerifyDatabase() {
+  const ss = ensureDatabaseReady();
+  const cfg = readConfigMap(ss);
+  let folderName = "NOT_FOUND";
+  try {
+    const folder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
+    folderName = folder.getName();
+  } catch (e) {
+    folderName = "ERROR: " + e.message;
+  }
+  Logger.log("✅ Spreadsheet Connected: " + ss.getName() + " (" + ss.getId() + ")");
+  Logger.log("✅ Drive Folder Connected: " + folderName + " (" + DRIVE_FOLDER_ID + ")");
+  Logger.log("✅ Super Admin Email: " + DEFAULT_SUPER_ADMIN_EMAIL);
+  Logger.log("✅ Watchdog Secret (ใช้ปลดล็อก Watchdog Admin Portal): " + (cfg.watchdogSecret || DEFAULT_WATCHDOG_SECRET));
+  return {
+    ok: true,
+    spreadsheet: ss.getName(),
+    driveFolder: folderName,
+    watchdogSecret: cfg.watchdogSecret || DEFAULT_WATCHDOG_SECRET
+  };
+}
+
+/* ============================================================================
+ * 1. WEB APP ENTRYPOINTS (รองรับทั้ง Vercel GET/POST, Watchdog Console และ MT5)
  * ============================================================================ */
 function doGet(e) {
   const params = (e && e.parameter) ? e.parameter : {};
 
-  // กรณีเรียกทดสอบ API หรือยิง GET จาก Vercel / Watchdog
-  if (params.api === "1" || params.fn) {
-    try {
-      const fn = String(params.fn || "getPublicState");
-      if (fn === "getPublicState") {
-        return jsonOut(getPublicState(params.email || ""));
-      }
-      if (fn === "watchdog_check") {
-        return jsonOut(handleWatchdogSync(params));
-      }
-      return jsonOut({ ok: true, status: "APEX_GAS_ONLINE", timestamp: new Date().toISOString() });
-    } catch (err) {
-      return jsonOut({ ok: false, message: err.message || String(err) });
-    }
-  }
-
-  // กรณีเปิด URL ตรงๆ ในเบราว์เซอร์ (รองรับถ้ามีไฟล์ index.html อยู่ในโปรเจกต์ GAS)
   try {
-    return HtmlService.createHtmlOutputFromFile("index")
-      .setTitle("APEX SOFTWARE RENT TOOL — Institutional Quantitative Platform")
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-      .addMetaTag("viewport", "width=device-width, initial-scale=1.0");
+    const fn = String(params.fn || params.action || "").trim();
+
+    // 1) รองรับการดึงข้อมูล Public State ผ่าน GET (เผื่อกรณี Fallback จาก Vercel)
+    if (fn === "getPublicState" || params.api === "1") {
+      return jsonOut(getPublicState(params.email || ""));
+    }
+
+    // 2) รองรับ MT5 Bot / Watchdog ตรวจสอบ Key ผ่าน GET
+    if (fn === "watchdog_check" || fn === "watchdog_sync" || fn === "bot_sync") {
+      return jsonOut(handleWatchdogSync(params));
+    }
+
+    // 3) รองรับ Watchdog Admin Portal ดึง State ผ่าน GET
+    if (fn === "watchdog_get_state") {
+      return jsonOut(handleWatchdogConsoleRequest("watchdog_get_state", params));
+    }
+
+    // 4) หากเปิด URL ตรงๆ ในเบราว์เซอร์ ให้ลองโหลด index หรือคืนสถานะ API Online
+    try {
+      return HtmlService.createHtmlOutputFromFile("index")
+        .setTitle("APEX SOFTWARE RENT TOOL — Institutional Quantitative Platform")
+        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+        .addMetaTag("viewport", "width=device-width, initial-scale=1.0");
+    } catch (_) {
+      return jsonOut({
+        ok: true,
+        service: "APEX_GAS_BACKEND_V8_5",
+        spreadsheetId: SPREADSHEET_ID,
+        driveFolderId: DRIVE_FOLDER_ID,
+        timestamp: nowIso()
+      });
+    }
   } catch (err) {
-    return jsonOut({ ok: true, service: "APEX SOFTWARE API GATEWAY", mode: "HEADLESS_VERCEL_BACKEND" });
+    return jsonOut({ ok: false, message: "GET Error: " + (err.message || String(err)) });
   }
 }
 
@@ -71,15 +119,24 @@ function doPost(e) {
       body = (e && e.parameter) ? e.parameter : {};
     }
 
-    // 1) รองรับการยิงตรงจาก Watchdog Server / MT5 Bot
-    if (body.action === "watchdog_sync" || body.action === "bot_sync" || body.watchdog_secret) {
+    const fn = String(body.fn || "").trim();
+    const args = Array.isArray(body.args) ? body.args : [];
+    const act = String(body.action || "").trim();
+
+    // 1) Watchdog Admin Portal Direct Console Endpoints (ไม่มี Port Error 100%)
+    if (act.indexOf("watchdog_console_") === 0 || fn === "watchdogConsole") {
+      const consoleAct = act || String(args[0] || "");
+      const consolePayload = body.payload || args[1] || body;
+      return jsonOut(handleWatchdogConsoleRequest(consoleAct, consolePayload));
+    }
+
+    // 2) Watchdog Server / MT5 EA Bot Sync
+    if (act === "watchdog_sync" || act === "bot_sync" || act === "watchdog_pull_state" ||
+        act === "watchdog_push_keys" || act === "watchdog_kill_key" || body.license_key) {
       return jsonOut(handleWatchdogSync(body));
     }
 
-    // 2) รองรับ RPC Bridge จากหน้าเว็บ index.html บน Vercel
-    const fn = String(body.fn || "");
-    const args = Array.isArray(body.args) ? body.args : [];
-
+    // 3) Vercel Frontend RPC Bridge (index.html -> Code.gs)
     if (fn === "getPublicState") {
       return jsonOut(getPublicState(args[0] || ""));
     }
@@ -90,9 +147,9 @@ function doPost(e) {
       return jsonOut(handleApiAction(args[0] || "", args[1] || {}));
     }
 
-    // รองรับเรียกแบบส่ง { action, payload } ตรงๆ
-    if (body.action) {
-      return jsonOut(handleApiAction(body.action, body.payload || body));
+    // 4) Direct Action Call ({ action, payload })
+    if (act) {
+      return jsonOut(handleApiAction(act, body.payload || body));
     }
 
     return jsonOut({ ok: false, message: "Unknown endpoint or missing fn/action" });
@@ -109,26 +166,45 @@ function jsonOut(obj) {
 }
 
 /* ============================================================================
- * 2. SPREADSHEET INITIALIZATION & SAFE HELPERS
+ * 2. SPREADSHEET INITIALIZATION & AUTO-SCHEMA ALIGNMENT
  * ============================================================================ */
 function getSS() {
-  return SPREADSHEET_ID
-    ? SpreadsheetApp.openById(SPREADSHEET_ID)
-    : SpreadsheetApp.getActiveSpreadsheet();
+  if (SPREADSHEET_ID) {
+    try {
+      return SpreadsheetApp.openById(SPREADSHEET_ID);
+    } catch (e) {
+      const active = SpreadsheetApp.getActiveSpreadsheet();
+      if (active) return active;
+      throw new Error("ไม่สามารถเปิด Google Sheet ID: " + SPREADSHEET_ID + " (" + e.message + ")");
+    }
+  }
+  return SpreadsheetApp.getActiveSpreadsheet();
 }
 
 function ensureDatabaseReady() {
   const ss = getSS();
+  if (!ss) throw new Error("ไม่พบ Google Spreadsheet กรุณาตรวจสอบ SPREADSHEET_ID");
+
   Object.keys(SHEET_SCHEMAS).forEach(name => {
     let sh = ss.getSheetByName(name);
-    const headers = SHEET_SCHEMAS[name];
+    const expectedHeaders = SHEET_SCHEMAS[name];
+
     if (!sh) {
       sh = ss.insertSheet(name);
-      sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sh.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
       sh.setFrozenRows(1);
     } else if (sh.getLastRow() === 0) {
-      sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sh.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
       sh.setFrozenRows(1);
+    } else {
+      // ปรับแท็บและคอลัมน์ให้ตรงกันอัตโนมัติ (เพิ่มคอลัมน์ที่ขาดต่อท้ายโดยไม่กระทบข้อมูลเดิม)
+      const lastCol = Math.max(1, sh.getLastColumn());
+      const currentHeaders = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim());
+      const missing = expectedHeaders.filter(h => currentHeaders.indexOf(h) === -1);
+      if (missing.length > 0) {
+        const startCol = currentHeaders.filter(Boolean).length + 1;
+        sh.getRange(1, startCol, 1, missing.length).setValues([missing]);
+      }
     }
   });
 
@@ -140,10 +216,10 @@ function seedDefaultsIfEmpty(ss) {
   // 1) Config
   const cfgSh = ss.getSheetByName("Config");
   if (cfgSh.getLastRow() <= 1) {
-    const defaultSecret = generateWatchdogSecret();
     const rows = [
-      ["watchdogUrl", "https://watchdog.apexsoftware.io/api/watchdog/bot-sync"],
-      ["watchdogSecret", defaultSecret],
+      ["watchdogUrl", "https://script.google.com/macros/s/AKfycbwYlyYb6r8DFtqf_9BPnUJtRHEOMr_qpZ7ZWRCfRy8F1SvEFRx8j1dqxuKXiVd2e0lo/exec"],
+      ["watchdogSecret", DEFAULT_WATCHDOG_SECRET],
+      ["requireWatchdogStock", "TRUE"],
       ["bankName", "กสิกรไทย (KBANK)"],
       ["accountNumber", "148-8-92410-9"],
       ["accountName", "บจก. เอเพ็กซ์ ซอฟต์แวร์ โซลูชั่น"],
@@ -158,6 +234,11 @@ function seedDefaultsIfEmpty(ss) {
       ["slipApiKey", ""]
     ];
     cfgSh.getRange(2, 1, rows.length, 2).setValues(rows);
+  } else {
+    // ตรวจสอบว่ามี watchdogSecret และ requireWatchdogStock อยู่ใน Config เสมอ
+    const cfg = readConfigMap(ss);
+    if (!cfg.watchdogSecret) setConfigKey(ss, "watchdogSecret", DEFAULT_WATCHDOG_SECRET);
+    if (cfg.requireWatchdogStock === undefined) setConfigKey(ss, "requireWatchdogStock", "TRUE");
   }
 
   // 2) Admins
@@ -223,7 +304,7 @@ function seedDefaultsIfEmpty(ss) {
 }
 
 /* ============================================================================
- * 3. GENERIC SHEET ORM UTILITIES (NO RAW DATE OBJECTS -> NEVER RETURNS NULL)
+ * 3. GENERIC SHEET ORM UTILITIES (DYNAMIC HEADER MAPPING)
  * ============================================================================ */
 function sanitizeForClient(val) {
   if (val === null || val === undefined) return "";
@@ -248,6 +329,7 @@ function readSheetObjects(ss, name) {
     if (row.every(c => c === "" || c === null)) continue;
     const obj = { _row: i + 1 };
     headers.forEach((h, idx) => {
+      if (!h) return;
       let v = row[idx];
       if (v instanceof Date) v = v.toISOString();
       obj[h] = v;
@@ -285,12 +367,13 @@ function setConfigKey(ss, key, value) {
 
 function upsertRowByKey(ss, sheetName, keyColName, keyVal, objData) {
   const sh = ss.getSheetByName(sheetName);
-  const headers = SHEET_SCHEMAS[sheetName];
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim());
   const data = sh.getDataRange().getValues();
   const keyIdx = headers.indexOf(keyColName);
 
   let targetRow = -1;
-  if (keyIdx >= 0 && keyVal) {
+  if (keyIdx >= 0 && keyVal !== undefined && keyVal !== null && String(keyVal).trim() !== "") {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][keyIdx]).trim() === String(keyVal).trim()) {
         targetRow = i + 1;
@@ -300,7 +383,7 @@ function upsertRowByKey(ss, sheetName, keyColName, keyVal, objData) {
   }
 
   const rowValues = headers.map((h, idx) => {
-    if (objData.hasOwnProperty(h) && objData[h] !== undefined) {
+    if (h && objData.hasOwnProperty(h) && objData[h] !== undefined) {
       return (typeof objData[h] === "boolean") ? (objData[h] ? "TRUE" : "FALSE") : objData[h];
     }
     return targetRow > 0 ? data[targetRow - 1][idx] : "";
@@ -313,9 +396,21 @@ function upsertRowByKey(ss, sheetName, keyColName, keyVal, objData) {
   }
 }
 
+function appendSheetObject(ss, sheetName, objData) {
+  const sh = ss.getSheetByName(sheetName);
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim());
+  const rowValues = headers.map(h => {
+    if (!h || !objData.hasOwnProperty(h) || objData[h] === undefined) return "";
+    return (typeof objData[h] === "boolean") ? (objData[h] ? "TRUE" : "FALSE") : objData[h];
+  });
+  sh.appendRow(rowValues);
+}
+
 function deleteRowByKey(ss, sheetName, keyColName, keyVal) {
   const sh = ss.getSheetByName(sheetName);
-  const headers = SHEET_SCHEMAS[sheetName];
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim());
   const keyIdx = headers.indexOf(keyColName);
   if (keyIdx < 0) return false;
   const data = sh.getDataRange().getValues();
@@ -349,19 +444,12 @@ function verifyPassword(plain, stored) {
 
 function generateLicenseKey12(existingSet) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  for (let tries = 0; tries < 50; tries++) {
+  for (let tries = 0; tries < 80; tries++) {
     let key = "AX";
     for (let i = 0; i < 10; i++) key += chars.charAt(Math.floor(Math.random() * chars.length));
     if (!existingSet || !existingSet.has(key)) return key;
   }
   return "AX" + String(Date.now()).slice(-10);
-}
-
-function generateWatchdogSecret() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let s = "AX_WD_";
-  for (let i = 0; i < 24; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
-  return s;
 }
 
 function bumpAnalytics(ss, field, delta) {
@@ -388,50 +476,137 @@ function bumpAnalytics(ss, field, delta) {
 }
 
 /* ============================================================================
- * 4. GOOGLE DRIVE UPLOAD HELPER (SLIPS / AVATARS / BANNERS / .EX5 FILES)
+ * 4. GOOGLE DRIVE UPLOAD HELPER (TARGET FOLDER: 11FS1rfy7J93-TZPpLwqADxfBItjOWq9h)
  * ============================================================================ */
+function getTargetDriveFolder() {
+  if (DRIVE_FOLDER_ID) {
+    try {
+      return DriveApp.getFolderById(DRIVE_FOLDER_ID);
+    } catch (_) {}
+  }
+  const it = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(DRIVE_FOLDER_NAME);
+}
+
 function saveDataUrlToDrive(dataUrl, filePrefix, fallbackName) {
   const str = String(dataUrl || "").trim();
-  if (!str || str.indexOf("base64,") === -1) return "";
+  if (!str) return "";
+  if (str.indexOf("http://") === 0 || str.indexOf("https://") === 0) return str;
+  if (str.indexOf("base64,") === -1) return "";
+
   try {
     const parts = str.split("base64,");
     const mimeMatch = parts[0].match(/data:([^;]+);/);
     const mime = mimeMatch ? mimeMatch[1] : "application/octet-stream";
-    const ext = mime.indexOf("png") >= 0 ? ".png" : (mime.indexOf("jpeg") >= 0 || mime.indexOf("jpg") >= 0 ? ".jpg" : "");
+    const ext = mime.indexOf("png") >= 0 ? ".png"
+              : (mime.indexOf("webp") >= 0 ? ".webp"
+              : (mime.indexOf("jpeg") >= 0 || mime.indexOf("jpg") >= 0 ? ".jpg" : ""));
     const bytes = Utilities.base64Decode(parts[1]);
     const fileName = fallbackName || (filePrefix + "_" + Date.now() + ext);
     const blob = Utilities.newBlob(bytes, mime, fileName);
 
-    let folder;
-    const it = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
-    folder = it.hasNext() ? it.next() : DriveApp.createFolder(DRIVE_FOLDER_NAME);
-
+    const folder = getTargetDriveFolder();
     const file = folder.createFile(blob);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     const fid = file.getId();
 
-    // รูปภาพคืน URL แสดงผลตรงใน <img> ส่วนไฟล์โปรแกรมคืน URL ดาวน์โหลดตรง
     if (mime.indexOf("image/") === 0) {
       return "https://lh3.googleusercontent.com/d/" + fid;
     }
     return "https://drive.google.com/uc?export=download&id=" + fid;
   } catch (err) {
-    // หากยังไม่ได้อนุมัติสิทธิ์ Drive และไฟล์เล็กพอ คืน DataURL เดิมเพื่อไม่ให้พัง
     return str.length < 48000 ? str : "";
   }
 }
 
 /* ============================================================================
- * 5. PUBLIC & ADMIN STATE LOADERS
+ * 5. STRICT WATCHDOG 12-DIGIT KEY STOCK ALLOCATOR
+ *    (บังคับดึงสต็อก License Key 12 หลักจากคลัง Watchdog Admin Portal เท่านั้น)
+ * ============================================================================ */
+function allocateWatchdogStockKey(ss, softwareId, softwareName, hours, ownerEmail, mt5Account) {
+  const hrs = Math.max(1, Number(hours || 1));
+  const swId = String(softwareId || "").trim();
+  const licenses = readSheetObjects(ss, "Licenses");
+
+  // กรองเฉพาะ Key ที่สถานะ AVAILABLE (ผลิตและซิงค์จาก Watchdog Admin Portal)
+  const availablePool = licenses.filter(l => String(l.Status || "").trim().toUpperCase() === "AVAILABLE");
+
+  // ลำดับความสำคัญ 1: ตรงทั้ง SoftwareID และจำนวนชั่วโมง
+  let picked = availablePool.find(l =>
+    String(l.SoftwareID || "").trim() === swId &&
+    Number(l.Hours || 0) === hrs
+  );
+
+  // ลำดับความสำคัญ 2: Universal Key (ไม่ได้ล็อก SoftwareID) ที่จำนวนชั่วโมงตรงกัน
+  if (!picked) {
+    picked = availablePool.find(l =>
+      String(l.SoftwareID || "").trim() === "" &&
+      Number(l.Hours || 0) === hrs
+    );
+  }
+
+  // ลำดับความสำคัญ 3: ถ้าไม่มีชั่วโมงตรงเป๊ะ ให้ดู Key ที่จำนวนชั่วโมง >= ที่สั่ง (กรณีแถมโบนัสชั่วโมงจากโค้ดส่วนลด)
+  if (!picked) {
+    const candidates = availablePool
+      .filter(l => {
+        const lSw = String(l.SoftwareID || "").trim();
+        return (lSw === swId || lSw === "") && Number(l.Hours || 0) >= hrs;
+      })
+      .sort((a, b) => Number(a.Hours || 0) - Number(b.Hours || 0));
+    if (candidates.length > 0) picked = candidates[0];
+  }
+
+  if (!picked) {
+    return {
+      ok: false,
+      message: "❌ สต็อก License Key 12 หลัก (แพ็กเกจ " + hrs + " ชม.) ใน Watchdog Admin Portal หมด! กรุณาเปิด Watchdog Admin Portal เพื่อผลิตและซิงค์สต็อก Key 12 หลักเข้าสู่ระบบก่อนอนุมัติ"
+    };
+  }
+
+  const key12 = String(picked.LicenseKey12).trim().toUpperCase();
+  const expMs = Date.now() + hrs * 3600 * 1000;
+
+  upsertRowByKey(ss, "Licenses", "LicenseKey12", key12, {
+    LicenseKey12: key12,
+    SoftwareID: swId || picked.SoftwareID || "",
+    SoftwareName: softwareName || picked.SoftwareName || "APEX Software",
+    Hours: hrs,
+    OwnerEmail: ownerEmail,
+    MT5Account: mt5Account || "",
+    Status: "ACTIVE",
+    ExpiresAtMs: expMs,
+    ActivatedAt: nowIso(),
+    Source: picked.Source || "WATCHDOG_PORTAL"
+  });
+
+  return { ok: true, licenseKey12: key12, expiresAtMs: expMs };
+}
+
+function computeWatchdogStockSummary(licenses) {
+  const avail = (licenses || []).filter(l => String(l.Status || "").trim().toUpperCase() === "AVAILABLE");
+  const byHours = {};
+  avail.forEach(l => {
+    const h = String(Number(l.Hours || 1));
+    byHours[h] = (byHours[h] || 0) + 1;
+  });
+  return {
+    totalAvailable: avail.length,
+    byHours: byHours,
+    enforceWatchdogOnly: true
+  };
+}
+
+/* ============================================================================
+ * 6. PUBLIC & ADMIN STATE LOADERS
  * ============================================================================ */
 function getPublicState(userEmail) {
   const ss = ensureDatabaseReady();
   try { bumpAnalytics(ss, "Visits", 1); } catch (_) {}
 
   const cfg = readConfigMap(ss);
-  // ซ่อนรหัสลับไม่ให้รั่วออกฝั่งหน้าลูกค้า
   const publicConfig = {
     watchdogUrl: cfg.watchdogUrl || "",
+    requireWatchdogStock: true,
     bankName: cfg.bankName || "",
     accountNumber: cfg.accountNumber || "",
     accountName: cfg.accountName || "",
@@ -447,6 +622,7 @@ function getPublicState(userEmail) {
   const ranks = readSheetObjects(ss, "Ranks").sort((a, b) => Number(a.MinSpendTHB || 0) - Number(b.MinSpendTHB || 0));
   const promoCodes = readSheetObjects(ss, "PromoCodes");
   const users = readSheetObjects(ss, "Users");
+  const allLicenses = readSheetObjects(ss, "Licenses");
   const reviews = readSheetObjects(ss, "Reviews").filter(r => String(r.Status).toUpperCase() === "APPROVED").reverse();
 
   const leaderboard = users
@@ -482,7 +658,7 @@ function getPublicState(userEmail) {
       userBookings = readSheetObjects(ss, "Bookings")
         .filter(b => String(b.UserEmail).toLowerCase() === em)
         .reverse();
-      userLicenses = readSheetObjects(ss, "Licenses")
+      userLicenses = allLicenses
         .filter(l => String(l.OwnerEmail).toLowerCase() === em)
         .reverse();
     }
@@ -492,7 +668,9 @@ function getPublicState(userEmail) {
 
   return sanitizeForClient({
     ok: true,
+    source: "GOOGLE_SHEETS_LIVE",
     config: publicConfig,
+    watchdogStock: computeWatchdogStockSummary(allLicenses),
     software: software,
     packages: packages,
     ranks: ranks,
@@ -531,16 +709,19 @@ function getAdminFullState(adminEmail, adminPassword) {
     return copy;
   });
 
+  const allLicenses = readSheetObjects(ss, "Licenses").reverse();
+
   return sanitizeForClient({
     ok: true,
     admin: { Name: adm.Name, Email: adm.Email, Role: adm.Role },
     config: readConfigMap(ss),
+    watchdogStock: computeWatchdogStockSummary(allLicenses),
     software: readSheetObjects(ss, "Software"),
     packages: readSheetObjects(ss, "Packages").sort((a, b) => Number(a.SortOrder || 0) - Number(b.SortOrder || 0)),
     ranks: readSheetObjects(ss, "Ranks").sort((a, b) => Number(a.MinSpendTHB || 0) - Number(b.MinSpendTHB || 0)),
     promoCodes: readSheetObjects(ss, "PromoCodes").reverse(),
     bookings: readSheetObjects(ss, "Bookings").reverse(),
-    licenses: readSheetObjects(ss, "Licenses").reverse(),
+    licenses: allLicenses,
     reviews: readSheetObjects(ss, "Reviews").reverse(),
     chats: readSheetObjects(ss, "Chats"),
     users: usersSafe.reverse(),
@@ -549,12 +730,12 @@ function getAdminFullState(adminEmail, adminPassword) {
 }
 
 /* ============================================================================
- * 6. MAIN ACTION ROUTER (CUSTOMER + ADMIN ALL 10 TABS)
+ * 7. MAIN ACTION ROUTER (CUSTOMER + ADMIN ALL 10 TABS)
  * ============================================================================ */
 function handleApiAction(action, payload) {
   const lock = LockService.getScriptLock();
   try {
-    lock.waitLock(12000);
+    lock.waitLock(15000);
     const ss = ensureDatabaseReady();
     const p = payload || {};
 
@@ -618,9 +799,16 @@ function handleApiAction(action, payload) {
         return { ok: true };
       }
       if (action === "admin_reply_chat") {
-        ss.getSheetByName("Chats").appendRow([
-          "CH-" + Date.now(), String(p.userEmail || "").toLowerCase(), "ADMIN", adm.Name || "APEX Admin", p.message || "", nowIso()
-        ]);
+        const imgUrl = p.imageDataUrl ? saveDataUrlToDrive(p.imageDataUrl, "chat_adm_") : "";
+        appendSheetObject(ss, "Chats", {
+          ChatID: "CH-" + Date.now(),
+          UserEmail: String(p.userEmail || "").toLowerCase(),
+          SenderRole: "ADMIN",
+          SenderName: adm.Name || "APEX Admin",
+          Message: p.message || "",
+          ImageUrl: imgUrl,
+          CreatedAt: nowIso()
+        });
         return { ok: true };
       }
       if (action === "admin_update_user") {
@@ -638,7 +826,8 @@ function handleApiAction(action, payload) {
       }
       if (action === "admin_save_settings") {
         const keys = [
-          "watchdogSecret", "watchdogUrl", "liveEnabled", "liveTitle", "liveStreamUrl",
+          "watchdogSecret", "watchdogUrl", "requireWatchdogStock",
+          "liveEnabled", "liveTitle", "liveStreamUrl",
           "slipApiEnabled", "slipApiProvider", "slipApiUrl", "slipApiKey",
           "bankName", "accountNumber", "accountName", "promptPayId", "qrImageUrl"
         ];
@@ -656,7 +845,7 @@ function handleApiAction(action, payload) {
 }
 
 /* ============================================================================
- * 7. CUSTOMER ACTION IMPLEMENTATIONS
+ * 8. CUSTOMER ACTION IMPLEMENTATIONS
  * ============================================================================ */
 function actRegisterUser(ss, p) {
   const em = String(p.email || "").trim().toLowerCase();
@@ -667,10 +856,19 @@ function actRegisterUser(ss, p) {
   }
   const avatarUrl = p.avatarDataUrl ? saveDataUrlToDrive(p.avatarDataUrl, "avatar_" + em.split("@")[0]) : "";
   const uid = "AX-" + (100001 + users.length);
-  ss.getSheetByName("Users").appendRow([
-    uid, p.fullName || em.split("@")[0], em, p.phone || "",
-    hashPassword(p.password), "ROOKIE", 0, 0, avatarUrl, "", nowIso()
-  ]);
+  appendSheetObject(ss, "Users", {
+    UserID: uid,
+    FullName: p.fullName || em.split("@")[0],
+    Email: em,
+    Phone: p.phone || "",
+    PasswordHash: hashPassword(p.password),
+    Rank: "ROOKIE",
+    TotalSpendTHB: 0,
+    BonusHours: 0,
+    AvatarUrl: avatarUrl,
+    OtpCode: "",
+    CreatedAt: nowIso()
+  });
   bumpAnalytics(ss, "NewUsers", 1);
   return { ok: true, state: getPublicState(em) };
 }
@@ -693,19 +891,47 @@ function actUpdateAvatar(ss, p) {
 
 function actSubmitOrderSlip(ss, p) {
   const em = String(p.userEmail || "").trim().toLowerCase();
+  const hrs = Math.max(1, Number(p.hours || 1));
+
+  // ตรวจสอบสต็อก Watchdog ก่อนรับคำสั่งซื้อ เพื่อแจ้งเตือนหากสต็อกแพ็กเกจนั้นหมด
+  const allLicenses = readSheetObjects(ss, "Licenses");
+  const hasStock = allLicenses.some(l =>
+    String(l.Status || "").trim().toUpperCase() === "AVAILABLE" &&
+    (String(l.SoftwareID || "").trim() === String(p.softwareId || "").trim() || String(l.SoftwareID || "").trim() === "") &&
+    Number(l.Hours || 0) >= hrs
+  );
+  if (!hasStock) {
+    return {
+      ok: false,
+      message: "ขออภัย สต็อก License Key 12 หลัก (แพ็กเกจ " + hrs + " ชม.) ในระบบ Watchdog หมดชั่วคราว กรุณาเลือกแพ็กเกจชั่วโมงอื่น หรือติดต่อแอดมินทางแชท 24 ชม."
+    };
+  }
+
   const swList = readSheetObjects(ss, "Software");
   const sw = swList.find(s => s.SoftwareID === p.softwareId) || { DisplayName: p.softwareId };
   const bkId = "BK-" + Utilities.formatDate(new Date(), "Asia/Bangkok", "yyMMdd") + "-" + String(Date.now()).slice(-4);
   const slipUrl = p.slipDataUrl ? saveDataUrlToDrive(p.slipDataUrl, "slip_" + bkId) : "";
 
-  // ตรวจสอบสลิปผ่าน API อัตโนมัติ (ถ้าแอดมินเปิดไว้ในแท็บ 10)
   const aiSummary = runOptionalSlipApiCheck(readConfigMap(ss), p.slipDataUrl, Number(p.finalTHB || 0));
 
-  ss.getSheetByName("Bookings").appendRow([
-    bkId, em, p.softwareId || "", sw.DisplayName || "", p.tierName || "",
-    Number(p.hours || 1), Number(p.originalTHB || 0), Number(p.finalTHB || 0),
-    p.promoCode || "", p.mt5Account || "", "PENDING_ADMIN", slipUrl, aiSummary, "", "", nowIso()
-  ]);
+  appendSheetObject(ss, "Bookings", {
+    BookingID: bkId,
+    UserEmail: em,
+    SoftwareID: p.softwareId || "",
+    SoftwareName: sw.DisplayName || "",
+    TierName: p.tierName || "",
+    Hours: hrs,
+    OriginalTHB: Number(p.originalTHB || 0),
+    FinalTHB: Number(p.finalTHB || 0),
+    PromoCode: p.promoCode || "",
+    MT5Account: p.mt5Account || "",
+    Status: "PENDING_ADMIN",
+    SlipImageUrl: slipUrl,
+    AiCheckSummary: aiSummary,
+    LicenseKey12: "",
+    ApprovedBy: "",
+    CreatedAt: nowIso()
+  });
 
   return { ok: true, bookingId: bkId, aiSummary: aiSummary, state: getPublicState(em) };
 }
@@ -745,35 +971,50 @@ function actRedeemBonus(ss, p) {
     return { ok: false, message: "จำนวนชั่วโมงโบนัสคงเหลือไม่เพียงพอ" };
   }
   const sw = readSheetObjects(ss, "Software").find(s => s.SoftwareID === p.softwareId) || { DisplayName: "APEX Software" };
-  const existingKeys = new Set(readSheetObjects(ss, "Licenses").map(l => String(l.LicenseKey12)));
-  const key12 = generateLicenseKey12(existingKeys);
-  const expMs = Date.now() + hrs * 3600 * 1000;
+
+  // บังคับดึง Key 12 หลักจากสต็อก Watchdog Admin Portal เท่านั้น
+  const alloc = allocateWatchdogStockKey(ss, p.softwareId || "", sw.DisplayName, hrs, em, p.mt5Account || "");
+  if (!alloc.ok) {
+    return { ok: false, message: alloc.message };
+  }
 
   upsertRowByKey(ss, "Users", "Email", em, { BonusHours: Number(u.BonusHours) - hrs });
-  ss.getSheetByName("Licenses").appendRow([
-    key12, p.softwareId || "", sw.DisplayName, hrs, em, p.mt5Account || "", "ACTIVE", expMs, nowIso(), nowIso()
-  ]);
-
-  return { ok: true, licenseKey12: key12, state: getPublicState(em) };
+  return { ok: true, licenseKey12: alloc.licenseKey12, state: getPublicState(em) };
 }
 
 function actSubmitReview(ss, p) {
   const em = String(p.userEmail || "").trim().toLowerCase();
   const u = readSheetObjects(ss, "Users").find(x => String(x.Email).toLowerCase() === em) || {};
   const imgUrl = p.imageDataUrl ? saveDataUrlToDrive(p.imageDataUrl, "review_") : "";
-  ss.getSheetByName("Reviews").appendRow([
-    "RV-" + Date.now(), em, u.FullName || em, u.Rank || "ROOKIE", u.AvatarUrl || "",
-    p.softwareName || "", Number(p.rating || 5), p.comment || "", imgUrl, "PENDING", nowIso()
-  ]);
+  appendSheetObject(ss, "Reviews", {
+    ReviewID: "RV-" + Date.now(),
+    UserEmail: em,
+    UserName: u.FullName || em,
+    UserRank: u.Rank || "ROOKIE",
+    UserAvatar: u.AvatarUrl || "",
+    SoftwareName: p.softwareName || "",
+    Rating: Number(p.rating || 5),
+    Comment: p.comment || "",
+    ImageUrl: imgUrl,
+    Status: "PENDING",
+    CreatedAt: nowIso()
+  });
   return { ok: true };
 }
 
 function actSendChat(ss, p) {
   const em = String(p.userEmail || "guest@apex.local").trim().toLowerCase();
-  ss.getSheetByName("Chats").appendRow([
-    "CH-" + Date.now(), em, p.senderRole || "CUSTOMER", p.senderName || "ลูกค้า", p.message || "", nowIso()
-  ]);
-  return { ok: true, state: getPublicState(em) };
+  const imgUrl = p.imageDataUrl ? saveDataUrlToDrive(p.imageDataUrl, "chat_cust_") : "";
+  appendSheetObject(ss, "Chats", {
+    ChatID: "CH-" + Date.now(),
+    UserEmail: em,
+    SenderRole: p.senderRole || "CUSTOMER",
+    SenderName: p.senderName || "ลูกค้า",
+    Message: p.message || (imgUrl ? "[แนบรูปภาพ]" : ""),
+    ImageUrl: imgUrl,
+    CreatedAt: nowIso()
+  });
+  return { ok: true, imageUrl: imgUrl, state: getPublicState(em) };
 }
 
 function actRequestOtp(ss, p) {
@@ -799,14 +1040,20 @@ function actAdminRegister(ss, p) {
   if (admins.some(a => String(a.Email).toLowerCase() === em)) {
     return { ok: false, message: "อีเมล Admin นี้มีในระบบแล้ว" };
   }
-  ss.getSheetByName("Admins").appendRow([
-    "ADM-" + Date.now(), p.name || "Admin", em, hashPassword(p.password), "STAFF", "PENDING", nowIso()
-  ]);
+  appendSheetObject(ss, "Admins", {
+    AdminID: "ADM-" + Date.now(),
+    Name: p.name || "Admin",
+    Email: em,
+    PasswordHash: hashPassword(p.password),
+    Role: "STAFF",
+    Status: "PENDING",
+    CreatedAt: nowIso()
+  });
   return { ok: true, message: "ส่งคำขอสมัคร Admin แล้ว กรุณาให้ Super Admin เปลี่ยน Status เป็น ACTIVE ในชีท Admins" };
 }
 
 /* ============================================================================
- * 8. ADMIN ACTION IMPLEMENTATIONS (APPROVE ORDER -> AUTO RANK UP + BONUS)
+ * 9. ADMIN ACTION IMPLEMENTATIONS (STRICTLY ALLOCATE WATCHDOG 12-DIGIT STOCK)
  * ============================================================================ */
 function actAdminApproveOrder(ss, adm, p) {
   const bookings = readSheetObjects(ss, "Bookings");
@@ -814,16 +1061,22 @@ function actAdminApproveOrder(ss, adm, p) {
   if (!bk) return { ok: false, message: "ไม่พบรายการคำสั่งซื้อ" };
   if (bk.Status === "APPROVED") return { ok: false, message: "รายการนี้ถูกอนุมัติไปแล้ว" };
 
-  const licenses = readSheetObjects(ss, "Licenses");
-  const existingSet = new Set(licenses.map(l => String(l.LicenseKey12)));
-  const key12 = generateLicenseKey12(existingSet);
   const hrs = Number(bk.Hours || 1);
-  const expMs = Date.now() + hrs * 3600 * 1000;
 
-  // 1) สร้าง License Key 12 หลัก
-  ss.getSheetByName("Licenses").appendRow([
-    key12, bk.SoftwareID, bk.SoftwareName, hrs, bk.UserEmail, bk.MT5Account || "", "ACTIVE", expMs, nowIso(), nowIso()
-  ]);
+  // 1) ดึง Key 12 หลักจากสต็อกของ Watchdog Admin Portal เท่านั้น (Status = AVAILABLE)
+  const alloc = allocateWatchdogStockKey(
+    ss,
+    bk.SoftwareID || "",
+    bk.SoftwareName || "APEX Software",
+    hrs,
+    bk.UserEmail,
+    bk.MT5Account || ""
+  );
+  if (!alloc.ok) {
+    return { ok: false, message: alloc.message };
+  }
+
+  const key12 = alloc.licenseKey12;
 
   // 2) อัปเดตสถานะ Booking
   upsertRowByKey(ss, "Bookings", "BookingID", bk.BookingID, {
@@ -865,22 +1118,35 @@ function actAdminRejectOrder(ss, adm, p) {
 
 function actAdminGenKeys(ss, p) {
   const sw = readSheetObjects(ss, "Software").find(s => s.SoftwareID === p.softwareId);
-  const existingSet = new Set(readSheetObjects(ss, "Licenses").map(l => String(l.LicenseKey12)));
-  const count = Math.max(1, Math.min(50, Number(p.count || 1)));
+  const existingSet = new Set(readSheetObjects(ss, "Licenses").map(l => String(l.LicenseKey12).toUpperCase()));
+  const count = Math.max(1, Math.min(100, Number(p.count || 1)));
   const hrs = Math.max(1, Number(p.hours || 1));
-  const sh = ss.getSheetByName("Licenses");
-  const rows = [];
+  const created = [];
+
   for (let i = 0; i < count; i++) {
     const k = generateLicenseKey12(existingSet);
     existingSet.add(k);
-    rows.push([k, p.softwareId || "", sw ? sw.DisplayName : "Universal", hrs, "", "", "AVAILABLE", 0, "", nowIso()]);
+    const obj = {
+      LicenseKey12: k,
+      SoftwareID: p.softwareId || "",
+      SoftwareName: sw ? sw.DisplayName : "Universal",
+      Hours: hrs,
+      OwnerEmail: "",
+      MT5Account: "",
+      Status: "AVAILABLE",
+      ExpiresAtMs: 0,
+      ActivatedAt: "",
+      CreatedAt: nowIso(),
+      Source: "WATCHDOG_PORTAL"
+    };
+    appendSheetObject(ss, "Licenses", obj);
+    created.push(obj);
   }
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
-  return { ok: true };
+  return { ok: true, keys: created };
 }
 
 function actAdminRevokeKey(ss, p) {
-  upsertRowByKey(ss, "Licenses", "LicenseKey12", p.licenseKey12, { Status: "REVOKED", ExpiresAtMs: 0 });
+  upsertRowByKey(ss, "Licenses", "LicenseKey12", p.licenseKey12, { Status: "REVOKED", ExpiresAtMs: Date.now() });
   return { ok: true };
 }
 
@@ -918,13 +1184,146 @@ function actAdminSavePromo(ss, p) {
 }
 
 /* ============================================================================
- * 9. WATCHDOG / MT5 BOT SYNC ENDPOINT (รองรับ Pull / Push Keys / Instant Kill / MT5)
+ * 10. WATCHDOG ADMIN PORTAL CONSOLE API (DIRECT GAS BRIDGE — ZERO PORT ERROR)
+ * ============================================================================ */
+function handleWatchdogConsoleRequest(action, req) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(12000);
+    const ss = ensureDatabaseReady();
+    const cfg = readConfigMap(ss);
+
+    const expectedSecret = String(cfg.watchdogSecret || DEFAULT_WATCHDOG_SECRET).trim();
+    const incomingSecret = String(req.watchdogSecret || req.watchdog_secret || req.token || "").trim();
+
+    if (!incomingSecret || incomingSecret !== expectedSecret) {
+      return {
+        ok: false,
+        message: "Watchdog Secret Token ไม่ถูกต้อง (กรุณาใช้รหัส WATCHDOG_SECRET จากชีท Config หรือกด Run setupAndVerifyDatabase ใน Apps Script เพื่อดูรหัส)"
+      };
+    }
+
+    // 1) ดึง State ทั้งหมดให้ Watchdog Admin Portal (รายได้รายวัน/สัปดาห์/เดือน/รวม + คลัง Key 12 หลัก)
+    if (action === "watchdog_console_state" || action === "watchdog_get_state") {
+      const licenses = readSheetObjects(ss, "Licenses").reverse();
+      const bookings = readSheetObjects(ss, "Bookings").reverse();
+      const analytics = readSheetObjects(ss, "Analytics");
+      const software = readSheetObjects(ss, "Software");
+      const packages = readSheetObjects(ss, "Packages").sort((a, b) => Number(a.SortOrder || 0) - Number(b.SortOrder || 0));
+
+      const rev = computeRevenueBreakdown(bookings, analytics);
+
+      return sanitizeForClient({
+        ok: true,
+        serverTimeMs: Date.now(),
+        syncStatus: { lastSyncOk: true, lastSyncError: "" },
+        config: {
+          gasWebAppUrl: cfg.watchdogUrl || "",
+          watchdogSecret: expectedSecret
+        },
+        revenue: rev,
+        licenses: licenses,
+        software: software,
+        packages: packages,
+        watchdogStock: computeWatchdogStockSummary(licenses)
+      });
+    }
+
+    // 2) ผลิตสต็อก Key 12 หลักแบบ Zero-Duplicate 100% จาก Watchdog Admin Portal
+    if (action === "watchdog_console_generate_keys") {
+      const res = actAdminGenKeys(ss, {
+        softwareId: req.softwareId || "",
+        hours: Number(req.hours || 1),
+        count: Number(req.count || 5)
+      });
+      return sanitizeForClient({
+        ok: true,
+        gasSynced: true,
+        keys: res.keys || []
+      });
+    }
+
+    // 3) Instant Kill (ตัดสิทธิ์ราย Key หรือ Emergency Kill All Active)
+    if (action === "watchdog_console_kill_key") {
+      if (req.killAll) {
+        const lics = readSheetObjects(ss, "Licenses");
+        const killed = [];
+        lics.forEach(l => {
+          if (String(l.Status || "").toUpperCase() === "ACTIVE") {
+            const k = String(l.LicenseKey12).trim().toUpperCase();
+            upsertRowByKey(ss, "Licenses", "LicenseKey12", k, { Status: "REVOKED", ExpiresAtMs: Date.now() });
+            killed.push(k);
+          }
+        });
+        return { ok: true, killedKeys: killed };
+      }
+      const k = String(req.licenseKey12 || req.license_key || "").trim().toUpperCase();
+      if (!k) return { ok: false, message: "ไม่พบรหัส License Key 12 หลัก" };
+      upsertRowByKey(ss, "Licenses", "LicenseKey12", k, { Status: "REVOKED", ExpiresAtMs: Date.now() });
+      return { ok: true, killedKeys: [k] };
+    }
+
+    // 4) บันทึก Config จาก Watchdog Admin Portal
+    if (action === "watchdog_console_save_config") {
+      if (req.gasWebAppUrl) setConfigKey(ss, "watchdogUrl", String(req.gasWebAppUrl).trim());
+      if (req.newWatchdogSecret) setConfigKey(ss, "watchdogSecret", String(req.newWatchdogSecret).trim());
+      return { ok: true, syncOk: true };
+    }
+
+    return { ok: false, message: "Unknown Watchdog Console action: " + action };
+  } catch (err) {
+    return { ok: false, message: err.message || String(err) };
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
+  }
+}
+
+function computeRevenueBreakdown(bookings, analytics) {
+  const approved = (bookings || []).filter(b => String(b.Status || "").toUpperCase() === "APPROVED");
+  const pending  = (bookings || []).filter(b => String(b.Status || "").toUpperCase() === "PENDING_ADMIN");
+
+  const now = new Date();
+  const todayStr = Utilities.formatDate(now, "Asia/Bangkok", "yyyy-MM-dd");
+  const monthPrefix = todayStr.slice(0, 7); // yyyy-MM
+  const sevenDaysAgoMs = Date.now() - 7 * 24 * 3600 * 1000;
+
+  let dailyTHB = 0;
+  let weeklyTHB = 0;
+  let monthlyTHB = 0;
+  let totalTHB = 0;
+
+  approved.forEach(b => {
+    const amt = Number(b.FinalTHB || 0);
+    totalTHB += amt;
+    const dtStr = String(b.CreatedAt || "").slice(0, 10);
+    const dtMs = b.CreatedAt ? new Date(b.CreatedAt).getTime() : 0;
+    if (dtStr === todayStr) dailyTHB += amt;
+    if (dtMs >= sevenDaysAgoMs) weeklyTHB += amt;
+    if (dtStr.indexOf(monthPrefix) === 0) monthlyTHB += amt;
+  });
+
+  // หากเคยบันทึกยอดใน Analytics ไว้สูงกว่าให้ใช้อ้างอิง
+  const anaTotal = (analytics || []).reduce((s, r) => s + Number(r.RevenueTHB || 0), 0);
+  if (anaTotal > totalTHB) totalTHB = anaTotal;
+
+  return {
+    dailyTHB: dailyTHB,
+    weeklyTHB: weeklyTHB,
+    monthlyTHB: monthlyTHB,
+    totalTHB: totalTHB,
+    approvedCount: approved.length,
+    pendingCount: pending.length
+  };
+}
+
+/* ============================================================================
+ * 11. MT5 EA BOT SYNC & EXTERNAL WATCHDOG SYNC ENDPOINT
  * ============================================================================ */
 function handleWatchdogSync(req) {
   const ss = ensureDatabaseReady();
   const cfg = readConfigMap(ss);
 
-  const expectedSecret = String(cfg.watchdogSecret || "").trim();
+  const expectedSecret = String(cfg.watchdogSecret || DEFAULT_WATCHDOG_SECRET).trim();
   const incomingSecret = String(req.watchdog_secret || req.secret || "").trim();
   if (expectedSecret && incomingSecret !== expectedSecret) {
     return { ok: false, authorized: false, status: "INVALID_SECRET", message: "WATCHDOG_SECRET ไม่ตรงกัน" };
@@ -932,7 +1331,7 @@ function handleWatchdogSync(req) {
 
   const act = String(req.action || req.mode || "").trim();
 
-  // 1) Watchdog Server ดึงข้อมูลทั้งหมดไปแสดงผลรายได้ + รายการ Key + ซอฟต์แวร์
+  // 1) Pull State
   if (act === "watchdog_pull_state" || act === "sync_all") {
     return sanitizeForClient({
       ok: true,
@@ -945,30 +1344,35 @@ function handleWatchdogSync(req) {
     });
   }
 
-  // 2) Watchdog Server ส่งสต็อก Key 12 หลักที่ผลิตใหม่มาบันทึกลงชีท Licenses
+  // 2) Push Keys into Stock
   if (act === "watchdog_push_keys") {
     const keys = Array.isArray(req.keys) ? req.keys : [];
     const existingSet = new Set(readSheetObjects(ss, "Licenses").map(l => String(l.LicenseKey12).toUpperCase()));
-    const sh = ss.getSheetByName("Licenses");
-    const rows = [];
+    let inserted = 0;
     keys.forEach(k => {
       const code = String(k.LicenseKey12 || "").trim().toUpperCase();
       if (code && !existingSet.has(code)) {
         existingSet.add(code);
-        rows.push([
-          code, k.SoftwareID || "", k.SoftwareName || "Universal",
-          Number(k.Hours || 1), k.OwnerEmail || "", k.MT5Account || "",
-          k.Status || "AVAILABLE", Number(k.ExpiresAtMs || 0), "", k.CreatedAt || nowIso()
-        ]);
+        appendSheetObject(ss, "Licenses", {
+          LicenseKey12: code,
+          SoftwareID: k.SoftwareID || "",
+          SoftwareName: k.SoftwareName || "Universal",
+          Hours: Number(k.Hours || 1),
+          OwnerEmail: k.OwnerEmail || "",
+          MT5Account: k.MT5Account || "",
+          Status: k.Status || "AVAILABLE",
+          ExpiresAtMs: Number(k.ExpiresAtMs || 0),
+          ActivatedAt: "",
+          CreatedAt: k.CreatedAt || nowIso(),
+          Source: "WATCHDOG_PORTAL"
+        });
+        inserted++;
       }
     });
-    if (rows.length > 0) {
-      sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
-    }
-    return { ok: true, inserted: rows.length };
+    return { ok: true, inserted: inserted };
   }
 
-  // 3) Watchdog Server สั่ง Instant Kill -> อัปเดต REVOKED ลงชีท Licenses ทันที
+  // 3) Kill Key
   if (act === "watchdog_kill_key") {
     const k = String(req.license_key || req.licenseKey12 || "").trim().toUpperCase();
     if (!k) return { ok: false, message: "Missing license_key" };
@@ -976,7 +1380,7 @@ function handleWatchdogSync(req) {
     return { ok: true, killed: k };
   }
 
-  // 4) ตรวจสอบ Key 12 หลัก + ผูกบัญชี MT5 อัตโนมัติครั้งแรก
+  // 4) MT5 EA Real-Time License Verification & Port Binding
   const key12 = String(req.license_key || req.key || "").trim().toUpperCase();
   const mt5Acct = String(req.mt5_account || req.account || "").trim();
   if (!key12) return { ok: false, authorized: false, status: "MISSING_KEY" };
@@ -989,13 +1393,13 @@ function handleWatchdogSync(req) {
     return { ok: true, authorized: false, status: "REVOKED", remainingSeconds: 0 };
   }
 
-  let expMs = Number(lic.ExpiresAtMs || 0);
+  // ห้ามใช้ Key ที่ยังเป็น AVAILABLE ใน MT5 ตรงๆ โดยไม่ผ่านการอนุมัติ/เปิดใช้งาน
   if (lic.Status === "AVAILABLE") {
-    expMs = Date.now() + Number(lic.Hours || 1) * 3600 * 1000;
-    upsertRowByKey(ss, "Licenses", "LicenseKey12", key12, {
-      Status: "ACTIVE", MT5Account: mt5Acct, ExpiresAtMs: expMs, ActivatedAt: nowIso()
-    });
-  } else if (mt5Acct && !lic.MT5Account) {
+    return { ok: true, authorized: false, status: "NOT_ACTIVATED", remainingSeconds: 0 };
+  }
+
+  let expMs = Number(lic.ExpiresAtMs || 0);
+  if (mt5Acct && !lic.MT5Account) {
     upsertRowByKey(ss, "Licenses", "LicenseKey12", key12, { MT5Account: mt5Acct });
   } else if (mt5Acct && lic.MT5Account && String(lic.MT5Account) !== mt5Acct) {
     return { ok: true, authorized: false, status: "MT5_ACCOUNT_MISMATCH", remainingSeconds: 0 };
