@@ -1,15 +1,7 @@
 /**
  * ============================================================================
  * FILE 3: license-backend-watchdog.js
- * APEX SOFTWARE RENT TOOL — HIGH-SPEED REAL-TIME MT5 WATCHDOG SERVER
- *
- * Features:
- *  - HTTP 200 Direct Endpoint for MT5 WebRequest (Zero 302 Redirect, < 2ms RAM Cache)
- *  - Brute-Force Shield (Sliding-Window Rate Limiter + Auto IP Ban + Timing-Safe Bearer Auth)
- *  - Bidirectional Real-Time Sync with Google Apps Script (Code.gs) & index.html
- *  - Cryptographically Collision-Free (Zero-Duplicate 100%) 12-Digit Key Generator
- *  - Instant Kill Switch propagation to both MT5 EA and Google Sheets
- *  - Built-in Static Server for watchdog-admin-portal.html
+ * APEX SOFTWARE RENT TOOL — HIGH-SPEED REAL-TIME MT5 WATCHDOG SERVER v7.6
  * ============================================================================
  */
 
@@ -33,7 +25,6 @@ const ADMIN_HTML_FILE = path.join(__dirname, 'watchdog-admin-portal.html');
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwYlyYb6r8DFtqf_9BPnUJtRHEOMr_qpZ7ZWRCfRy8F1SvEFRx8j1dqxuKXiVd2e0lo/exec';
 const DEFAULT_WATCHDOG_SECRET = 'AX_WD_8F4K9M2P7X3Q6R5N1V9B2C8D';
 
-// กำหนด Bearer Token ผ่าน Environment Variable บน Render หรือใช้ค่าเริ่มต้นนี้
 const BEARER_TOKEN = String(
   process.env.WATCHDOG_BEARER_TOKEN || 'APEX_WD_BEARER_9F8E7D6C5B4A392817'
 ).trim();
@@ -44,20 +35,22 @@ let runtimeConfig = {
   syncIntervalMs: Math.max(5000, Number(process.env.SYNC_INTERVAL_MS || 15000))
 };
 
-// In-Memory Real-Time Cache (ตอบกลับ MT5 ภายใน < 2ms)
 let state = {
-  licenses: [],       // รายการ Key 12 หลักทั้งหมด
-  bookings: [],       // รายการสั่งซื้อเพื่อคำนวณรายได้ รายวัน/สัปดาห์/เดือน/รวม
-  analytics: [],      // สถิติรายวันจาก GAS
-  software: [],       // รายชื่อซอฟต์แวร์จาก GAS
-  packages: [],       // แพ็กเกจชั่วโมงจาก GAS
-  telemetry: {},      // เก็บสถานะ MT5 Heartbeat ล่าสุดแยกตาม LicenseKey12
+  licenses: [],
+  bookings: [],
+  analytics: [],
+  software: [],
+  packages: [],
+  telemetry: {},
   lastSyncAtMs: 0,
   lastSyncOk: false,
   lastSyncError: ''
 };
 
-// โหลดข้อมูลล่าสุดจาก Disk (กันข้อมูลหายกรณีเซิร์ฟเวอร์รีสตาร์ท)
+function asArray(v) {
+  return Array.isArray(v) ? v : [];
+}
+
 function loadLocalState() {
   try {
     if (fs.existsSync(STATE_FILE)) {
@@ -67,11 +60,11 @@ function loadLocalState() {
         runtimeConfig.watchdogSecret = raw.config.watchdogSecret || runtimeConfig.watchdogSecret;
         runtimeConfig.syncIntervalMs = raw.config.syncIntervalMs || runtimeConfig.syncIntervalMs;
       }
-      if (Array.isArray(raw.licenses)) state.licenses = raw.licenses;
-      if (Array.isArray(raw.bookings)) state.bookings = raw.bookings;
-      if (Array.isArray(raw.analytics)) state.analytics = raw.analytics;
-      if (Array.isArray(raw.software)) state.software = raw.software;
-      if (Array.isArray(raw.packages)) state.packages = raw.packages;
+      state.licenses = asArray(raw.licenses);
+      state.bookings = asArray(raw.bookings);
+      state.analytics = asArray(raw.analytics);
+      state.software = asArray(raw.software);
+      state.packages = asArray(raw.packages);
       if (raw.telemetry && typeof raw.telemetry === 'object') state.telemetry = raw.telemetry;
     }
   } catch (err) {
@@ -87,12 +80,12 @@ function scheduleSaveLocalState() {
     try {
       const snapshot = {
         config: runtimeConfig,
-        licenses: state.licenses,
-        bookings: state.bookings,
-        analytics: state.analytics,
-        software: state.software,
-        packages: state.packages,
-        telemetry: state.telemetry
+        licenses: asArray(state.licenses),
+        bookings: asArray(state.bookings),
+        analytics: asArray(state.analytics),
+        software: asArray(state.software),
+        packages: asArray(state.packages),
+        telemetry: state.telemetry || {}
       };
       fs.writeFileSync(STATE_FILE, JSON.stringify(snapshot, null, 2), 'utf8');
     } catch (err) {
@@ -107,9 +100,9 @@ loadLocalState();
  * 2. BRUTE-FORCE RATE LIMITER & CONSTANT-TIME BEARER AUTH
  * ============================================================================ */
 
-const ipWindowMap = new Map();     // ip -> { count, resetAt }
-const failedAuthMap = new Map();   // ip -> { fails, bannedUntil }
-const securityLogs = [];           // บันทึกเหตุการณ์ความปลอดภัยล่าสุด 50 รายการ
+const ipWindowMap = new Map();
+const failedAuthMap = new Map();
+const securityLogs = [];
 
 function recordSecurityEvent(ip, type, detail) {
   securityLogs.unshift({
@@ -124,7 +117,7 @@ function recordSecurityEvent(ip, type, detail) {
 function getClientIp(req) {
   const fwd = req.headers['x-forwarded-for'];
   if (fwd) return String(fwd).split(',')[0].trim();
-  return String(req.socket && req.socket.remoteAddress || '0.0.0.0').replace(/^::ffff:/, '');
+  return String((req.socket && req.socket.remoteAddress) || '0.0.0.0').replace(/^::ffff:/, '');
 }
 
 function checkRateLimit(ip, maxPerMinute) {
@@ -154,12 +147,17 @@ function verifyBearerToken(req, ip) {
   const now = Date.now();
   const banInfo = failedAuthMap.get(ip);
   if (banInfo && banInfo.bannedUntil > now) {
-    return { ok: false, status: 429, message: `IP ถูกระงับชั่วคราวเนื่องจากใส่ Token ผิดเกินกำหนด (รอ ${Math.ceil((banInfo.bannedUntil - now) / 1000)} วินาที)` };
+    return {
+      ok: false,
+      status: 429,
+      message: `IP ถูกระงับชั่วคราวเนื่องจากใส่ Token ผิดเกินกำหนด (รอ ${Math.ceil((banInfo.bannedUntil - now) / 1000)} วินาที)`
+    };
   }
 
   const authHeader = String(req.headers['authorization'] || '').trim();
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  const provided = match ? match[1].trim() : '';
+  const customHeader = String(req.headers['x-watchdog-token'] || '').trim();
+  const provided = (match ? match[1].trim() : '') || customHeader;
 
   const bufA = Buffer.from(provided, 'utf8');
   const bufB = Buffer.from(BEARER_TOKEN, 'utf8');
@@ -169,7 +167,7 @@ function verifyBearerToken(req, ip) {
     const prev = failedAuthMap.get(ip) || { fails: 0, bannedUntil: 0 };
     prev.fails += 1;
     if (prev.fails >= 5) {
-      prev.bannedUntil = now + 15 * 60 * 1000; // แบน 15 นาที
+      prev.bannedUntil = now + 15 * 60 * 1000;
       recordSecurityEvent(ip, 'BRUTE_FORCE_BAN', '5 failed Bearer Token attempts -> 15m ban');
     } else {
       recordSecurityEvent(ip, 'INVALID_TOKEN', `Failed attempt ${prev.fails}/5`);
@@ -211,7 +209,7 @@ function postToGasWithRedirect(targetUrl, jsonPayload, redirectsLeft = 5) {
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(bodyStr),
-          'User-Agent': 'APEX-Watchdog-Node/7.5'
+          'User-Agent': 'APEX-Watchdog-Node/7.6'
         },
         timeout: 15000
       },
@@ -253,7 +251,7 @@ function getFromGasRedirect(locationUrl, redirectsLeft = 5) {
           hostname: parsed.hostname,
           port: parsed.port || 443,
           path: parsed.pathname + parsed.search,
-          headers: { 'User-Agent': 'APEX-Watchdog-Node/7.5' },
+          headers: { 'User-Agent': 'APEX-Watchdog-Node/7.6' },
           timeout: 15000
         },
         (res) => {
@@ -289,12 +287,12 @@ async function syncWithGoogleAppsScript() {
 
     if (res && res.ok) {
       const localRevokedSet = new Set(
-        state.licenses
+        asArray(state.licenses)
           .filter((l) => String(l.Status).toUpperCase() === 'REVOKED')
           .map((l) => String(l.LicenseKey12).toUpperCase())
       );
 
-      const mergedLicenses = (res.licenses || []).map((gasLic) => {
+      const mergedLicenses = asArray(res.licenses).map((gasLic) => {
         const k = String(gasLic.LicenseKey12 || '').toUpperCase();
         if (localRevokedSet.has(k) && String(gasLic.Status).toUpperCase() === 'ACTIVE') {
           postToGasWithRedirect(runtimeConfig.gasWebAppUrl, {
@@ -349,7 +347,7 @@ if (runtimeConfig.gasWebAppUrl) {
 function generateZeroDuplicateKeys(count, softwareId, softwareName, hours) {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const existingSet = new Set(
-    state.licenses.map((l) => String(l.LicenseKey12 || '').trim().toUpperCase())
+    asArray(state.licenses).map((l) => String(l.LicenseKey12 || '').trim().toUpperCase())
   );
 
   const createdBatch = [];
@@ -394,12 +392,8 @@ function computeRevenueSummary() {
 
   const dayOfWeek = bkkNow.getUTCDay();
   const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-  const mondayStartMs = Date.UTC(
-    bkkNow.getUTCFullYear(),
-    bkkNow.getUTCMonth(),
-    bkkNow.getUTCDate() - diffToMonday,
-    0, 0, 0
-  ) - bkkOffsetMs;
+  const mondayStartMs =
+    Date.UTC(bkkNow.getUTCFullYear(), bkkNow.getUTCMonth(), bkkNow.getUTCDate() - diffToMonday, 0, 0, 0) - bkkOffsetMs;
 
   let dailyTHB = 0;
   let weeklyTHB = 0;
@@ -408,7 +402,8 @@ function computeRevenueSummary() {
   let approvedCount = 0;
   let pendingCount = 0;
 
-  for (const bk of state.bookings) {
+  const bookings = asArray(state.bookings);
+  for (const bk of bookings) {
     const st = String(bk.Status || '').toUpperCase();
     if (st === 'PENDING_ADMIN') {
       pendingCount += 1;
@@ -429,8 +424,9 @@ function computeRevenueSummary() {
     }
   }
 
-  if (state.bookings.length === 0 && state.analytics.length > 0) {
-    for (const row of state.analytics) {
+  const analytics = asArray(state.analytics);
+  if (bookings.length === 0 && analytics.length > 0) {
+    for (const row of analytics) {
       const rev = Number(row.RevenueTHB || 0);
       const dStr = String(row.Date || '').slice(0, 10);
       totalTHB += rev;
@@ -458,7 +454,9 @@ function computeRevenueSummary() {
 async function handleMt5BotSync(params, clientIp) {
   const cleanStr = (v) => String(v || '').replace(/\0/g, '').trim();
 
-  const rawKey = cleanStr(params.license_key || params.key || params.licenseKey12).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const rawKey = cleanStr(params.license_key || params.key || params.licenseKey12)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
   const mt5Acc = cleanStr(params.mt5_account || params.account || params.mt5Account);
   const swCode = cleanStr(params.software_code || params.software || params.codeName);
 
@@ -473,11 +471,14 @@ async function handleMt5BotSync(params, clientIp) {
   }
 
   const now = Date.now();
-  let lic = state.licenses.find((l) => String(l.LicenseKey12 || '').toUpperCase() === rawKey);
+  let lic = asArray(state.licenses).find((l) => String(l.LicenseKey12 || '').toUpperCase() === rawKey);
 
-  if ((!lic || (String(lic.Status).toUpperCase() !== 'ACTIVE' && String(lic.Status).toUpperCase() !== 'AVAILABLE')) && runtimeConfig.gasWebAppUrl) {
+  if (
+    (!lic || (String(lic.Status).toUpperCase() !== 'ACTIVE' && String(lic.Status).toUpperCase() !== 'AVAILABLE')) &&
+    runtimeConfig.gasWebAppUrl
+  ) {
     await syncWithGoogleAppsScript();
-    lic = state.licenses.find((l) => String(l.LicenseKey12 || '').toUpperCase() === rawKey);
+    lic = asArray(state.licenses).find((l) => String(l.LicenseKey12 || '').toUpperCase() === rawKey);
   }
 
   if (!lic) {
@@ -503,7 +504,6 @@ async function handleMt5BotSync(params, clientIp) {
     };
   }
 
-  // เปิดใช้งานอัตโนมัติทันทีหากเป็น Key สต็อก (AVAILABLE) ที่ถูกเปิดใช้ครั้งแรก
   if (status === 'AVAILABLE') {
     lic.Status = 'ACTIVE';
     lic.ActivatedAtMs = now;
@@ -548,7 +548,7 @@ async function handleMt5BotSync(params, clientIp) {
   }
 
   if (lic.SoftwareID && swCode) {
-    const swObj = state.software.find((s) => s.SoftwareID === lic.SoftwareID);
+    const swObj = asArray(state.software).find((s) => s.SoftwareID === lic.SoftwareID);
     if (swObj && swObj.CodeName && swObj.CodeName !== swCode) {
       return {
         ok: true,
@@ -610,7 +610,7 @@ async function handleMt5BotSync(params, clientIp) {
 }
 
 /* ============================================================================
- * 6. HTTP REQUEST ROUTER & BODY PARSER
+ * 6. HTTP REQUEST ROUTER & BODY PARSER (GUARANTEED JSON RESPONSE)
  * ============================================================================ */
 
 function parseRequestBody(req) {
@@ -640,6 +640,7 @@ function parseRequestBody(req) {
 }
 
 function sendJson(res, statusCode, dataObj) {
+  if (res.headersSent) return;
   const payload = JSON.stringify(dataObj);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -647,238 +648,247 @@ function sendJson(res, statusCode, dataObj) {
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store, no-cache, must-revalidate',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Watchdog-Token',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
   });
   res.end(payload);
 }
 
 const server = http.createServer(async (req, res) => {
-  const ip = getClientIp(req);
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const pathname = parsedUrl.pathname;
+  try {
+    const ip = getClientIp(req);
+    const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const pathname = parsedUrl.pathname.replace(/\/+$/, '') || '/';
 
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
-    });
-    return res.end();
-  }
-
-  if (pathname === '/health' || pathname === '/ping') {
-    return sendJson(res, 200, {
-      ok: true,
-      service: 'APEX_WATCHDOG_PRO_V7_5',
-      server_time_ms: Date.now(),
-      gas_connected: Boolean(runtimeConfig.gasWebAppUrl && state.lastSyncOk)
-    });
-  }
-
-  const hasMt5QueryKey = parsedUrl.searchParams.has('license_key') || parsedUrl.searchParams.has('key');
-  const isBotSyncPath =
-    pathname === '/api/watchdog/bot-sync' ||
-    pathname === '/sync' ||
-    pathname === '/watchdog' ||
-    (pathname === '/' && (req.method === 'POST' || hasMt5QueryKey));
-
-  if (isBotSyncPath) {
-    const rl = checkRateLimit(ip, 150);
-    if (!rl.allowed) {
-      return sendJson(res, 429, { ok: false, valid: false, status: rl.reason, retry_after_sec: rl.retryAfterSec });
-    }
-
-    const body = req.method === 'POST' ? await parseRequestBody(req) : {};
-    const mergedParams = {
-      ...Object.fromEntries(parsedUrl.searchParams.entries()),
-      ...body
-    };
-
-    const result = await handleMt5BotSync(mergedParams, ip);
-    return sendJson(res, 200, result);
-  }
-
-  if (req.method === 'GET' && (pathname === '/' || pathname === '/admin' || pathname === '/watchdog-admin-portal.html')) {
-    try {
-      const html = fs.readFileSync(ADMIN_HTML_FILE, 'utf8');
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'X-Frame-Options': 'SAMEORIGIN',
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store'
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Watchdog-Token',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
       });
-      return res.end(html);
-    } catch (err) {
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Error: watchdog-admin-portal.html not found next to license-backend-watchdog.js');
-    }
-  }
-
-  if (pathname.startsWith('/api/admin/')) {
-    const rl = checkRateLimit(ip, 90);
-    if (!rl.allowed) {
-      return sendJson(res, 429, { ok: false, message: 'Rate limit exceeded. Try again later.' });
+      return res.end();
     }
 
-    const auth = verifyBearerToken(req, ip);
-    if (!auth.ok) {
-      return sendJson(res, auth.status, { ok: false, message: auth.message });
-    }
-
-    if (req.method === 'GET' && pathname === '/api/admin/state') {
-      const now = Date.now();
-      let changed = false;
-      for (const lic of state.licenses) {
-        if (String(lic.Status).toUpperCase() === 'ACTIVE' && Number(lic.ExpiresAtMs || 0) > 0 && now >= Number(lic.ExpiresAtMs)) {
-          lic.Status = 'EXPIRED';
-          changed = true;
-        }
-      }
-      if (changed) scheduleSaveLocalState();
-
-      const enrichedLicenses = state.licenses.map((lic) => {
-        const k = String(lic.LicenseKey12 || '').toUpperCase();
-        const tel = state.telemetry[k] || null;
-        const isOnlineMt5 = Boolean(
-          tel &&
-          String(lic.Status).toUpperCase() === 'ACTIVE' &&
-          now - Number(tel.lastPingMs || 0) <= 30000
-        );
-        return {
-          ...lic,
-          isOnlineMt5,
-          telemetry: tel
-        };
-      });
-
+    if (pathname === '/health' || pathname === '/ping') {
       return sendJson(res, 200, {
         ok: true,
-        serverTimeMs: now,
-        config: {
-          gasWebAppUrl: runtimeConfig.gasWebAppUrl,
-          watchdogSecret: runtimeConfig.watchdogSecret,
-          syncIntervalMs: runtimeConfig.syncIntervalMs
-        },
-        syncStatus: {
-          lastSyncAtMs: state.lastSyncAtMs,
-          lastSyncOk: state.lastSyncOk,
-          lastSyncError: state.lastSyncError
-        },
-        revenue: computeRevenueSummary(),
-        licenses: enrichedLicenses,
-        software: state.software,
-        packages: state.packages,
-        recentBookings: state.bookings.slice(-25).reverse(),
-        securityLogs: securityLogs.slice(0, 15)
+        service: 'APEX_WATCHDOG_PRO_V7_6',
+        server_time_ms: Date.now(),
+        gas_connected: Boolean(runtimeConfig.gasWebAppUrl && state.lastSyncOk)
       });
     }
 
-    if (req.method === 'POST' && pathname === '/api/admin/sync') {
-      const ok = await syncWithGoogleAppsScript();
-      return sendJson(res, 200, {
-        ok,
-        message: ok ? 'ซิงค์ข้อมูลกับ Google Apps Script สำเร็จ' : ('ซิงค์ไม่สำเร็จ: ' + (state.lastSyncError || 'กรุณาตรวจสอบ GAS URL'))
-      });
-    }
+    const hasMt5QueryKey = parsedUrl.searchParams.has('license_key') || parsedUrl.searchParams.has('key');
+    const isBotSyncPath =
+      pathname === '/api/watchdog/bot-sync' ||
+      pathname === '/sync' ||
+      pathname === '/watchdog' ||
+      (pathname === '/' && (req.method === 'POST' || hasMt5QueryKey));
 
-    if (req.method === 'POST' && pathname === '/api/admin/generate-keys') {
-      const body = await parseRequestBody(req);
-      const count = Math.max(1, Math.min(100, Number(body.count || 5)));
-      const hours = Math.max(1, Number(body.hours || 1));
-      const softwareId = String(body.softwareId || '').trim();
-      const swObj = state.software.find((s) => s.SoftwareID === softwareId);
-      const softwareName = swObj ? swObj.DisplayName : String(body.softwareName || 'Universal (All Software)');
-
-      if (runtimeConfig.gasWebAppUrl) {
-        await syncWithGoogleAppsScript();
+    if (isBotSyncPath) {
+      const rl = checkRateLimit(ip, 150);
+      if (!rl.allowed) {
+        return sendJson(res, 429, { ok: false, valid: false, status: rl.reason, retry_after_sec: rl.retryAfterSec });
       }
 
-      const generated = generateZeroDuplicateKeys(count, softwareId, softwareName, hours);
+      const body = req.method === 'POST' ? await parseRequestBody(req) : {};
+      const mergedParams = {
+        ...Object.fromEntries(parsedUrl.searchParams.entries()),
+        ...body
+      };
 
-      let gasSynced = false;
-      if (runtimeConfig.gasWebAppUrl) {
-        try {
-          const pushRes = await postToGasWithRedirect(runtimeConfig.gasWebAppUrl, {
-            action: 'watchdog_push_keys',
-            watchdog_secret: runtimeConfig.watchdogSecret,
-            keys: generated
-          });
-          gasSynced = Boolean(pushRes && pushRes.ok);
-        } catch (err) {
-          console.error('[Watchdog] Push keys to GAS error:', err.message);
-        }
-      }
-
-      return sendJson(res, 200, {
-        ok: true,
-        gasSynced,
-        keys: generated
-      });
+      const result = await handleMt5BotSync(mergedParams, ip);
+      return sendJson(res, 200, result);
     }
 
-    if (req.method === 'POST' && pathname === '/api/admin/kill-key') {
-      const body = await parseRequestBody(req);
-      const now = Date.now();
-      const killedKeys = [];
+    if (req.method === 'GET' && (pathname === '/' || pathname === '/admin' || pathname === '/watchdog-admin-portal.html')) {
+      try {
+        const html = fs.readFileSync(ADMIN_HTML_FILE, 'utf8');
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'X-Frame-Options': 'SAMEORIGIN',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store'
+        });
+        return res.end(html);
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('Error: watchdog-admin-portal.html not found next to license-backend-watchdog.js');
+      }
+    }
 
-      if (body.killAll === true) {
-        for (const lic of state.licenses) {
-          if (String(lic.Status).toUpperCase() === 'ACTIVE') {
-            lic.Status = 'REVOKED';
-            lic.ExpiresAtMs = now;
-            killedKeys.push(String(lic.LicenseKey12).toUpperCase());
+    if (pathname.startsWith('/api/admin/')) {
+      const rl = checkRateLimit(ip, 90);
+      if (!rl.allowed) {
+        return sendJson(res, 429, { ok: false, message: 'Rate limit exceeded. Try again later.' });
+      }
+
+      const auth = verifyBearerToken(req, ip);
+      if (!auth.ok) {
+        return sendJson(res, auth.status, { ok: false, message: auth.message });
+      }
+
+      if (req.method === 'GET' && pathname === '/api/admin/state') {
+        const now = Date.now();
+        let changed = false;
+        const licenses = asArray(state.licenses);
+        for (const lic of licenses) {
+          if (String(lic.Status).toUpperCase() === 'ACTIVE' && Number(lic.ExpiresAtMs || 0) > 0 && now >= Number(lic.ExpiresAtMs)) {
+            lic.Status = 'EXPIRED';
+            changed = true;
           }
         }
-      } else {
-        const targetKey = String(body.licenseKey12 || '').trim().toUpperCase();
-        const lic = state.licenses.find((l) => String(l.LicenseKey12 || '').toUpperCase() === targetKey);
-        if (!lic) {
-          return sendJson(res, 404, { ok: false, message: 'ไม่พบรหัส License Key 12 หลักนี้' });
-        }
-        lic.Status = 'REVOKED';
-        lic.ExpiresAtMs = now;
-        killedKeys.push(targetKey);
+        if (changed) scheduleSaveLocalState();
+
+        const enrichedLicenses = licenses.map((lic) => {
+          const k = String(lic.LicenseKey12 || '').toUpperCase();
+          const tel = (state.telemetry && state.telemetry[k]) || null;
+          const isOnlineMt5 = Boolean(
+            tel &&
+            String(lic.Status).toUpperCase() === 'ACTIVE' &&
+            now - Number(tel.lastPingMs || 0) <= 30000
+          );
+          return {
+            ...lic,
+            isOnlineMt5,
+            telemetry: tel
+          };
+        });
+
+        return sendJson(res, 200, {
+          ok: true,
+          serverTimeMs: now,
+          config: {
+            gasWebAppUrl: runtimeConfig.gasWebAppUrl,
+            watchdogSecret: runtimeConfig.watchdogSecret,
+            syncIntervalMs: runtimeConfig.syncIntervalMs
+          },
+          syncStatus: {
+            lastSyncAtMs: state.lastSyncAtMs,
+            lastSyncOk: state.lastSyncOk,
+            lastSyncError: state.lastSyncError
+          },
+          revenue: computeRevenueSummary(),
+          licenses: enrichedLicenses,
+          software: asArray(state.software),
+          packages: asArray(state.packages),
+          recentBookings: asArray(state.bookings).slice(-25).reverse(),
+          securityLogs: securityLogs.slice(0, 15)
+        });
       }
 
-      scheduleSaveLocalState();
-      recordSecurityEvent(ip, 'INSTANT_KILL', `Terminated keys: ${killedKeys.join(', ')}`);
-
-      if (runtimeConfig.gasWebAppUrl && killedKeys.length > 0) {
-        for (const k of killedKeys) {
-          postToGasWithRedirect(runtimeConfig.gasWebAppUrl, {
-            action: 'watchdog_kill_key',
-            watchdog_secret: runtimeConfig.watchdogSecret,
-            license_key: k
-          }).catch(() => {});
-        }
+      if (req.method === 'POST' && pathname === '/api/admin/sync') {
+        const ok = await syncWithGoogleAppsScript();
+        return sendJson(res, 200, {
+          ok,
+          message: ok
+            ? 'ซิงค์ข้อมูลกับ Google Apps Script สำเร็จ'
+            : 'ซิงค์ไม่สำเร็จ: ' + (state.lastSyncError || 'กรุณาตรวจสอบ GAS URL')
+        });
       }
 
-      return sendJson(res, 200, {
-        ok: true,
-        killedKeys
-      });
+      if (req.method === 'POST' && pathname === '/api/admin/generate-keys') {
+        const body = await parseRequestBody(req);
+        const count = Math.max(1, Math.min(100, Number(body.count || 5)));
+        const hours = Math.max(1, Number(body.hours || 1));
+        const softwareId = String(body.softwareId || '').trim();
+        const swObj = asArray(state.software).find((s) => s.SoftwareID === softwareId);
+        const softwareName = swObj ? swObj.DisplayName : String(body.softwareName || 'Universal (All Software)');
+
+        if (runtimeConfig.gasWebAppUrl) {
+          await syncWithGoogleAppsScript();
+        }
+
+        const generated = generateZeroDuplicateKeys(count, softwareId, softwareName, hours);
+
+        let gasSynced = false;
+        if (runtimeConfig.gasWebAppUrl) {
+          try {
+            const pushRes = await postToGasWithRedirect(runtimeConfig.gasWebAppUrl, {
+              action: 'watchdog_push_keys',
+              watchdog_secret: runtimeConfig.watchdogSecret,
+              keys: generated
+            });
+            gasSynced = Boolean(pushRes && pushRes.ok);
+          } catch (err) {
+            console.error('[Watchdog] Push keys to GAS error:', err.message);
+          }
+        }
+
+        return sendJson(res, 200, {
+          ok: true,
+          gasSynced,
+          keys: generated
+        });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/admin/kill-key') {
+        const body = await parseRequestBody(req);
+        const now = Date.now();
+        const killedKeys = [];
+        const licenses = asArray(state.licenses);
+
+        if (body.killAll === true) {
+          for (const lic of licenses) {
+            if (String(lic.Status).toUpperCase() === 'ACTIVE') {
+              lic.Status = 'REVOKED';
+              lic.ExpiresAtMs = now;
+              killedKeys.push(String(lic.LicenseKey12).toUpperCase());
+            }
+          }
+        } else {
+          const targetKey = String(body.licenseKey12 || '').trim().toUpperCase();
+          const lic = licenses.find((l) => String(l.LicenseKey12 || '').toUpperCase() === targetKey);
+          if (!lic) {
+            return sendJson(res, 404, { ok: false, message: 'ไม่พบรหัส License Key 12 หลักนี้' });
+          }
+          lic.Status = 'REVOKED';
+          lic.ExpiresAtMs = now;
+          killedKeys.push(targetKey);
+        }
+
+        scheduleSaveLocalState();
+        recordSecurityEvent(ip, 'INSTANT_KILL', `Terminated keys: ${killedKeys.join(', ')}`);
+
+        if (runtimeConfig.gasWebAppUrl && killedKeys.length > 0) {
+          for (const k of killedKeys) {
+            postToGasWithRedirect(runtimeConfig.gasWebAppUrl, {
+              action: 'watchdog_kill_key',
+              watchdog_secret: runtimeConfig.watchdogSecret,
+              license_key: k
+            }).catch(() => {});
+          }
+        }
+
+        return sendJson(res, 200, {
+          ok: true,
+          killedKeys
+        });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/admin/config') {
+        const body = await parseRequestBody(req);
+        if (body.gasWebAppUrl !== undefined) runtimeConfig.gasWebAppUrl = String(body.gasWebAppUrl).trim();
+        if (body.watchdogSecret !== undefined) runtimeConfig.watchdogSecret = String(body.watchdogSecret).trim();
+        if (body.syncIntervalMs !== undefined) {
+          runtimeConfig.syncIntervalMs = Math.max(5000, Number(body.syncIntervalMs || 15000));
+        }
+        scheduleSaveLocalState();
+        const syncOk = await syncWithGoogleAppsScript();
+        return sendJson(res, 200, { ok: true, syncOk });
+      }
     }
 
-    if (req.method === 'POST' && pathname === '/api/admin/config') {
-      const body = await parseRequestBody(req);
-      if (body.gasWebAppUrl !== undefined) runtimeConfig.gasWebAppUrl = String(body.gasWebAppUrl).trim();
-      if (body.watchdogSecret !== undefined) runtimeConfig.watchdogSecret = String(body.watchdogSecret).trim();
-      if (body.syncIntervalMs !== undefined) {
-        runtimeConfig.syncIntervalMs = Math.max(5000, Number(body.syncIntervalMs || 15000));
-      }
-      scheduleSaveLocalState();
-      const syncOk = await syncWithGoogleAppsScript();
-      return sendJson(res, 200, { ok: true, syncOk });
-    }
+    sendJson(res, 404, { ok: false, message: 'Endpoint not found: ' + pathname });
+  } catch (err) {
+    console.error('[Watchdog] Unhandled request error:', err);
+    sendJson(res, 500, { ok: false, message: 'Internal Watchdog Error: ' + (err && err.message ? err.message : String(err)) });
   }
-
-  sendJson(res, 404, { ok: false, message: 'Endpoint not found' });
 });
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('====================================================================');
-  console.log(`🛡️  APEX REAL-TIME WATCHDOG SERVER v7.5 RUNNING ON PORT ${PORT}`);
+  console.log(`🛡️  APEX REAL-TIME WATCHDOG SERVER v7.6 RUNNING ON PORT ${PORT}`);
   console.log(`📡  MT5 Sync Endpoint : POST/GET http://0.0.0.0:${PORT}/api/watchdog/bot-sync`);
   console.log(`🖥️   Admin Console UI  : http://0.0.0.0:${PORT}/admin`);
   console.log(`🔑  Bearer Token      : ${BEARER_TOKEN}`);
