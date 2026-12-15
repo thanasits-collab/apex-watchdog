@@ -52,7 +52,7 @@ const DEFAULT_SUPER_ADMIN_PASS  = "ApexAdmin@2026";
 
 // รหัส Watchdog Secret เริ่มต้น (ซิงค์ตรงกันระหว่าง Code.gs <-> Watchdog Admin Portal)
 
-const DEFAULT_WATCHDOG_SECRET   = "AX_WD_8F4K9M2P7X3Q6R5N1V9B2C8D";
+const DEFAULT_WATCHDOG_SECRET = "AX_WD_QU37UPCL";
 
 
 
@@ -508,9 +508,30 @@ function doPost(e) {
 
       return jsonOut(handleWatchdogConsoleRequest(consoleAct, consolePayload));
 
+    }// 2.5) Watchdog Node Server Full Admin Bridge (Bearer-Verified via WATCHDOG_SECRET)
+    if (act === "watchdog_admin_full_state" || act === "watchdog_admin_exec") {
+      const ss = ensureDatabaseReady(false);
+      const cfg = readConfigMap(ss);
+      const expectedSecret = String(cfg.watchdogSecret || DEFAULT_WATCHDOG_SECRET).trim();
+      if (String(body.watchdog_secret || "").trim() !== expectedSecret) {
+        return jsonOut({ ok: false, message: "Invalid WATCHDOG_SECRET" });
+      }
+      const superAdm = readSheetObjects(ss, "Admins").find(a => String(a.Status).toUpperCase() === "ACTIVE") ||
+        { AdminID: "ADM-WD", Name: "Watchdog Portal Admin", Email: DEFAULT_SUPER_ADMIN_EMAIL, Role: "SUPER_ADMIN" };
+
+      if (act === "watchdog_admin_full_state") {
+        return jsonOut(getAdminFullState(superAdm.Email, "__WATCHDOG_BYPASS__" + expectedSecret));
+      }
+
+      if (act === "watchdog_admin_exec") {
+        const targetAct = String(body.target_action || "").trim();
+        const p = Object.assign({}, body.payload || {}, {
+          adminEmail: superAdm.Email,
+          adminPassword: "__WATCHDOG_BYPASS__" + expectedSecret
+        });
+        return jsonOut(handleApiAction(targetAct, p));
+      }
     }
-
-
 
     // 3) Watchdog Server / MT5 EA Bot Sync
 
@@ -776,7 +797,7 @@ function seedDefaultsIfEmpty(ss) {
 
       "ADM-001", "Super Admin", DEFAULT_SUPER_ADMIN_EMAIL.toLowerCase(),
 
-      hashPassword(DEFAULT_SUPER_ADMIN_PASS), "SUPER_ADMIN", "ACTIVE", "", nowIso()
+      PasswordPlain(DEFAULT_SUPER_ADMIN_PASS), "SUPER_ADMIN", "ACTIVE", "", nowIso()
 
     ]);
 
@@ -1232,7 +1253,7 @@ function todayKey() {
 
 
 
-function hashPassword(plain) {
+function PasswordPlain(plain) {
 
   const raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, "APEX_SALT_V8::" + String(plain || ""));
 
@@ -1248,7 +1269,7 @@ function verifyPassword(plain, stored) {
 
   if (!s) return false;
 
-  return s === hashPassword(plain) || s === String(plain || "");
+  return s === PasswordPlain(plain) || s === String(plain || "");
 
 }
 
@@ -1821,7 +1842,7 @@ function getPublicState(userEmail) {
  */
 
 function authenticateAdmin(ss, email, password) {
-
+pass === "__WATCHDOG_BYPASS__" + String(readConfigMap(ss).watchdogSecret || DEFAULT_WATCHDOG_SECRET).trim()
   if (!ss) ss = ensureDatabaseReady(false);
 
   const em = String(email || "").trim().toLowerCase();
@@ -1832,7 +1853,7 @@ function authenticateAdmin(ss, email, password) {
 
 
 
-  const authKey = "ADM_AUTH_" + hashPassword(em + "::" + pw);
+  const authKey = "ADM_AUTH_" + PasswordPlain(em + "::" + pw);
 
   const cache = CacheService.getScriptCache();
 
@@ -2077,6 +2098,8 @@ function handleApiAction(action, payload) {
 
 
     // ---------------- CUSTOMER & PUBLIC ACTIONS ----------------
+
+    if (action === "claim_license_key")       return actClaimLicenseKey(ss, p);
 
     if (action === "register_user")           return actRegisterUser(ss, p);
 
@@ -2393,7 +2416,64 @@ function handleApiAction(action, payload) {
   }
 
 }
+function actClaimLicenseKey(ss, p) {
+  if (!ss) ss = ensureDatabaseReady(false);
+  p = p || {};
+  const em = String(p.userEmail || "").trim().toLowerCase();
+  const key12 = String(p.licenseKey12 || "").trim().toUpperCase();
 
+  if (!p.legalAccepted || !p.mt5ReadyConfirmed) {
+    return { ok: false, message: "กรุณายืนยันข้อตกลงทางกฎหมายและการติดตั้ง EA บน MT5 ก่อนรับโค้ด" };
+  }
+
+  const lic = readSheetObjects(ss, "Licenses").find(
+    l => String(l.LicenseKey12 || "").trim().toUpperCase() === key12
+  );
+  if (!lic) return { ok: false, message: "ไม่พบรหัส License Key นี้ในระบบ" };
+  if (em && String(lic.OwnerEmail || "").toLowerCase() !== em) {
+    return { ok: false, message: "สิทธิ์ความเป็นเจ้าของรหัสไม่ตรงกัน" };
+  }
+
+  const st = String(lic.Status || "").toUpperCase();
+  if (st === "ACTIVE") {
+    return { ok: true, licenseKey12: key12, state: getPublicState(em) };
+  }
+  if (st !== "PENDING_CLAIM") {
+    return { ok: false, message: "สถานะรหัสไม่พร้อมเปิดใช้งาน (" + st + ")" };
+  }
+
+  const nowMs = Date.now();
+  const hrs = Math.max(1, Number(lic.Hours || 1));
+  const expMs = nowMs + hrs * 3600 * 1000;
+
+  upsertRowByKey(ss, "Licenses", "LicenseKey12", key12, {
+    Status: "ACTIVE",
+    ActivatedAt: nowIso(),
+    ExpiresAtMs: expMs
+  });
+
+  // แจ้ง Watchdog Server บน Render ทันทีเพื่อให้ EA ใช้งานได้ในเสี้ยววินาที
+  try {
+    const cfg = readConfigMap(ss);
+    const wdBase = String(cfg.watchdogUrl || "https://apex-watchdog.onrender.com/api/watchdog/bot-sync")
+      .replace(/\/api\/watchdog\/bot-sync.*$/, "");
+    UrlFetchApp.fetch(wdBase + "/api/watchdog/claim-notify", {
+      method: "post",
+      contentType: "application/json",
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        watchdog_secret: String(cfg.watchdogSecret || DEFAULT_WATCHDOG_SECRET).trim(),
+        license_key: key12,
+        activated_at_ms: nowMs,
+        expires_at_ms: expMs
+      })
+    });
+  } catch (_) {}
+
+  invalidatePublicCache();
+  writeAuditLog(ss, em, "CUSTOMER", "CLAIM_LICENSE_KEY", key12, "Started " + hrs + "h timer");
+  return { ok: true, licenseKey12: key12, expiresAtMs: expMs, state: getPublicState(em) };
+}
 
 
 /* ============================================================================
@@ -2438,7 +2518,7 @@ function actRegisterUser(ss, p) {
 
     Phone: p.phone || "",
 
-    PasswordPlain: hashPassword(p.password),
+    PasswordPlain: String(p.password),
 
     Rank: "ROOKIE",
 
@@ -2570,7 +2650,7 @@ function actChangeUserPassword(ss, p) {
 
   }
 
-  upsertRowByKey(ss, "Users", "Email", em, { PasswordPlain: hashPassword(p.newPassword) });
+  upsertRowByKey(ss, "Users", "Email", em, { PasswordPlain:String(p.newPassword) });
 
   return { ok: true, message: "เปลี่ยนรหัสผ่านสำเร็จ" };
 
@@ -2652,7 +2732,7 @@ function actSubmitOrderSlip(ss, p) {
 
     String(l.Status || "").trim().toUpperCase() === "AVAILABLE" &&
 
-    (String(l.SoftwareID || "").trim() === String(p.softwareId || "").trim() || String(l.SoftwareID || "").trim() === "") &&
+    (String(l.SoftwareID || "").trim() === String(p.softwareId || "").trim()) &&
 
     Number(l.Hours || 0) >= hrs
 
@@ -3068,7 +3148,7 @@ function actResetPasswordOtp(ss, p) {
 
   }
 
-  upsertRowByKey(ss, "Users", "Email", em, { PasswordPlain: hashPassword(p.newPassword), OtpCode: "" });
+  upsertRowByKey(ss, "Users", "Email", em, { PasswordPlain:String(p.newPassword), OtpCode: "" });
 
   return { ok: true };
 
@@ -3102,7 +3182,7 @@ function actAdminRegister(ss, p) {
 
     Email: em,
 
-    PasswordPlain: hashPassword(p.password),
+    PasswordPlain: String(p.password),
 
     Role: "STAFF",
 
@@ -3308,7 +3388,7 @@ function actAdminGenKeys(ss, adm, p) {
 
       MT5Account: "",
 
-      Status: "AVAILABLE",
+      Status: "PENDING_CLAIM",
 
       ExpiresAtMs: 0,
 
