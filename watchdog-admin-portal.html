@@ -960,7 +960,27 @@
         </div>
       `;
     }
+    
+let isFetchingAdminState = false;
 
+async function fetchFreshState(forceRender = false) {
+  if (!bearerToken || isFetchingAdminState) return;
+  isFetchingAdminState = true;
+  try {
+    const data = await apiFetch('/api/admin/state', {}, 0);
+    if (data && data.ok) {
+      stateData = data;
+      try { sessionStorage.setItem('apex_wd_last_state', JSON.stringify(data)); } catch (_) {}
+      renderHeaderAndKpis();
+      if (forceRender || (!isUserEditingForm() && ['orders', 'watchdog', 'chat', 'reviews'].includes(currentTab))) {
+        renderCurrentTab();
+      }
+    }
+  } catch (_) {
+  } finally {
+    isFetchingAdminState = false;
+  }
+}
     /* ---------------- TAB 10: LIVE STREAM / SLIP API / BANK / BRIDGE ---------------- */
     if (currentTab === 'settings') {
       const gCfg = stateData.gasConfig || {};
