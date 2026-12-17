@@ -1,0 +1,2285 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจัดทำเอกสารข้อมูลรถบรรทุกอัจฉริยะ AI - T-REX Transport</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Sarabun -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- html2pdf.js for exporting PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Sarabun', 'Tahoma', 'Leelawadee UI', 'Thonburi', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f7fee7',
+                            100: '#ecfccb',
+                            400: '#c7f400',
+                            500: '#a3e635',
+                            600: '#65a30d',
+                            700: '#4d7c0f',
+                            900: '#18181b',
+                        },
+                        trex: {
+                            black: '#09090b',
+                            dark: '#18181b',
+                            charcoal: '#27272a',
+                            lime: '#c7f400',
+                            limeDark: '#84cc16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * {
+            box-sizing: border-box !important;
+        }
+
+        body {
+            font-family: 'Sarabun', 'Tahoma', 'Leelawadee UI', 'Thonburi', sans-serif !important;
+            background-color: #e4e4e7;
+            -webkit-font-smoothing: antialiased;
+            color: #09090b;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* THAI FONT & PDF TEXT PROTECTION ENGINE */
+        .pdf-text-fix, h1, h2, h3, h4, h5, h6, span, p, label, button, div, td, th {
+            font-family: 'Sarabun', 'Tahoma', 'Leelawadee UI', 'Thonburi', sans-serif !important;
+            line-height: 1.5 !important;
+            letter-spacing: 0px !important;
+            text-rendering: optimizeLegibility !important;
+            word-spacing: normal !important;
+            overflow: visible !important;
+        }
+
+        /* Redesigned Banner Subtitle Tag - T-REX Electric Lime */
+        .banner-subtitle-badge {
+            display: inline-block !important;
+            padding: 2px 9px !important;
+            margin-bottom: 3px !important;
+            background-color: #c7f400 !important;
+            border-radius: 4px !important;
+            color: #09090b !important;
+            font-weight: 700 !important;
+            font-size: 11px !important;
+            line-height: 1.4 !important;
+            white-space: nowrap !important;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.25) !important;
+        }
+
+        /* Precise A4 Page Dimensions with Height Containment */
+        .a4-page {
+            width: 210mm !important;
+            max-width: 210mm !important;
+            min-width: 210mm !important;
+            height: 287mm !important;
+            max-height: 287mm !important;
+            padding: 8mm 10mm 6mm 10mm !important;
+            margin: 0 auto 24px auto !important;
+            background: #ffffff;
+            box-shadow: 0 12px 30px -5px rgba(9, 9, 11, 0.14);
+            position: relative;
+            break-after: page;
+            break-inside: avoid;
+            page-break-after: always;
+            page-break-inside: avoid;
+            overflow: hidden !important;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-sizing: border-box !important;
+        }
+
+        /* Clean, Natural Image Container */
+        .img-card-container {
+            position: relative;
+            overflow: hidden;
+            border-radius: 0.5rem;
+            border: 1px solid #d4d4d8;
+            background-color: #fafafa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .img-card-container.drag-over {
+            border: 2px dashed #84cc16 !important;
+            background-color: #f7fee7 !important;
+        }
+        
+        /* Natural aspect ratio for vehicle photos */
+        .img-natural {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain !important;
+            object-position: center !important;
+            display: block;
+            margin: auto;
+            transition: transform 0.2s ease;
+        }
+
+        /* Optional fill mode */
+        .img-fill-mode {
+            width: 100% !important;
+            height: 100% !important;
+            max-width: none !important;
+            max-height: none !important;
+            object-fit: cover !important;
+            object-position: center !important;
+        }
+        
+        /* Clean document scan view */
+        .img-document-fit {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain !important;
+            object-position: center !important;
+            padding: 4px;
+            display: block;
+            margin: auto;
+        }
+
+        /* Interactive Bottom Resize Handle */
+        .frame-resize-handle {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 12px;
+            background: linear-gradient(to top, rgba(132, 204, 22, 0.2), transparent);
+            cursor: ns-resize;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 20;
+        }
+
+        .img-card-container:hover .frame-resize-handle,
+        .frame-resize-handle.resizing {
+            opacity: 1;
+        }
+
+        .frame-resize-pill {
+            width: 36px;
+            height: 4px;
+            background-color: #65a30d;
+            border-radius: 9999px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+
+        /* Image Control Overlay Pill */
+        .img-controls-overlay {
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+        .img-card-container:hover .img-controls-overlay {
+            opacity: 1;
+        }
+
+        /* Highlight pulse when AI updates a field */
+        @keyframes aiFieldPulse {
+            0% { background-color: #c7f400; color: #09090b; border-radius: 4px; padding: 0 4px; }
+            100% { background-color: transparent; }
+        }
+        .ai-updated-flash {
+            animation: aiFieldPulse 2.2s ease-out;
+        }
+
+        /* PRINT STYLES FOR BROWSER PRINT ENGINE */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 0;
+            }
+            body { 
+                background: #ffffff !important; 
+                margin: 0 !important;
+                padding: 0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .no-print { display: none !important; }
+            .a4-page {
+                box-shadow: none !important;
+                margin: 0 auto !important;
+                width: 210mm !important;
+                height: 297mm !important;
+                max-height: 297mm !important;
+                padding: 8mm 10mm 8mm 10mm !important;
+                break-after: page !important;
+                break-inside: avoid !important;
+                page-break-after: always !important;
+                page-break-inside: avoid !important;
+            }
+            .img-card-container {
+                border-color: #e4e4e7 !important;
+                background-color: #ffffff !important;
+            }
+        }
+    </style>
+</head>
+<body class="pb-12">
+
+    <!-- Top Navigation / Control Panel Bar -->
+    <header class="no-print sticky top-0 z-50 bg-zinc-950 text-white shadow-xl border-b border-zinc-800">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="bg-[#c7f400] p-2 rounded-lg shadow relative">
+                    <i class="fa-solid fa-truck-front text-xl text-zinc-950"></i>
+                    <span class="absolute -top-1.5 -right-1.5 bg-zinc-950 text-[#c7f400] text-[9px] font-bold px-1 rounded border border-[#c7f400]">AI</span>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight text-white pdf-text-fix flex items-center gap-2">
+                        ระบบสร้างเอกสารข้อมูลรถบรรทุกอัจฉริยะ
+                        <span class="text-[10px] bg-[#c7f400]/20 text-[#c7f400] border border-[#c7f400]/40 px-2 py-0.5 rounded-full font-semibold">AI OCR Auto-Fill</span>
+                    </h1>
+                    <p class="text-xs text-zinc-400">T-REX TRANSPORT — Official Fleet Profile & AI Document Intelligence</p>
+                </div>
+            </div>
+
+            <!-- Global Action Controls -->
+            <div class="flex flex-wrap items-center gap-2.5">
+                <label class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 px-3 py-1.5 rounded-lg text-xs cursor-pointer hover:border-[#c7f400] transition" title="เปิด/ปิด การให้ AI อ่านและกรอกข้อมูลอัตโนมัติเมื่ออัปโหลดรูป">
+                    <input type="checkbox" id="globalAiAutoToggle" checked class="rounded text-lime-500 focus:ring-lime-500">
+                    <i class="fa-solid fa-wand-magic-sparkles text-[#c7f400]"></i>
+                    <span class="font-semibold text-zinc-100">AI อ่านรูปอัตโนมัติ</span>
+                </label>
+
+                <button onclick="openSmartAiUploadModal()" class="px-3.5 py-2 bg-gradient-to-r from-lime-500 to-[#c7f400] hover:opacity-95 text-zinc-950 text-xs sm:text-sm font-bold rounded-lg transition shadow-md flex items-center gap-1.5">
+                    <i class="fa-solid fa-brain"></i> AI สแกนเอกสารอัจฉริยะ
+                </button>
+
+                <button onclick="toggleGlobalEditModal()" class="px-3 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-xs sm:text-sm font-medium rounded-lg transition border border-zinc-700 flex items-center gap-1.5">
+                    <i class="fa-solid fa-building text-[#c7f400]"></i> ข้อมูลบริษัท & โลโก้
+                </button>
+                <button onclick="printBrowserPDF()" class="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-white text-xs sm:text-sm font-semibold rounded-lg border border-zinc-600 shadow-md transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-print text-[#c7f400]"></i> พิมพ์ PDF
+                </button>
+                <button onclick="exportAllPagesPDF()" class="px-3.5 py-2 bg-[#c7f400] hover:bg-[#b5de00] text-zinc-950 text-xs sm:text-sm font-bold rounded-lg shadow-md transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-file-pdf"></i> บันทึก PDF รวม
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Page Switcher Bar -->
+    <div class="no-print bg-white border-b border-zinc-200 shadow-sm sticky top-[61px] z-40 py-2.5 px-4 mb-6">
+        <div class="max-w-7xl mx-auto flex items-center justify-between overflow-x-auto gap-4 py-1">
+            <span class="text-xs font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap flex items-center gap-1.5">
+                <i class="fa-solid fa-layer-group text-lime-600"></i> จัดการหน้าเอกสาร:
+            </span>
+            <div class="flex items-center gap-2">
+                <div id="page-nav-container" class="flex items-center gap-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <main class="px-4">
+        <div class="max-w-5xl mx-auto">
+
+            <!-- PAGE 1: Vehicle Photo Gallery & Specs (6 Photos) -->
+            <section id="page-1" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 1</span>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <!-- Frame Size Presets -->
+                            <div class="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-zinc-300">
+                                <span class="text-[10px] text-zinc-500"><i class="fa-solid fa-up-down"></i> ขนาดกรอบรูป:</span>
+                                <button onclick="setPage1FrameHeight(140)" class="px-1.5 py-0.5 text-[10px] hover:bg-lime-50 text-zinc-700 rounded font-medium">กะทัดรัด</button>
+                                <button onclick="setPage1FrameHeight(168)" class="px-1.5 py-0.5 text-[10px] hover:bg-lime-50 text-lime-700 rounded font-bold">มาตรฐาน</button>
+                                <button onclick="setPage1FrameHeight(190)" class="px-1.5 py-0.5 text-[10px] hover:bg-lime-50 text-zinc-700 rounded font-medium">ขยายใหญ่</button>
+                            </div>
+                            <button onclick="openPageEditModal(1)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูล
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(1, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(1)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF หน้านี้
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center relative">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                            <p class="company-phone text-[11px] text-zinc-600 pdf-text-fix">โทรศัพท์: 036-551-899, 080-097-9991-2 | เลขประจำตัวผู้เสียภาษี: 0103564009786</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-1" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 1 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2 rounded-lg shadow-sm mb-2 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p1-subtitle" class="banner-subtitle-badge pdf-text-fix">เอกสารแนะนำข้อมูลรถบรรทุก</span></div>
+                            <h3 id="p1-title" class="text-base font-bold text-white pdf-text-fix">ข้อมูลตัวรถและภาพถ่าย (Vehicle Specification & Photos)</h3>
+                        </div>
+                        <div class="bg-zinc-950/90 px-3 py-1 rounded text-right border border-[#c7f400]/50 flex-shrink-0">
+                            <span class="text-[9px] text-zinc-400 block pdf-text-fix">ทะเบียนรถ</span>
+                            <span id="p1-reg" class="font-bold text-xs text-[#c7f400] pdf-text-fix">73-3371 สระบุรี</span>
+                        </div>
+                    </div>
+
+                    <!-- Tip for User (No-Print) -->
+                    <div class="no-print text-[10px] text-zinc-500 mb-1.5 flex items-center justify-between px-1">
+                        <span><i class="fa-solid fa-circle-check text-lime-600"></i> แสดงสัดส่วนภาพธรรมชาติ • ลากไฟล์วางทับได้ (6 ภาพ) หรือกดปุ่ม AI วิเคราะห์รูปรถ</span>
+                        <span><i class="fa-solid fa-arrows-up-down text-zinc-800"></i> ชี้ขอบล่างกรอบเพื่อดึงปรับขนาด</span>
+                    </div>
+
+                    <!-- Photo Grid (6 Slots) -->
+                    <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                        <!-- Slot 1 -->
+                        <div id="box-p1-img1" class="img-card-container p1-photo-box" style="height: 168px;">
+                            <img id="p1-img1" src="https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?auto=format&fit=crop&w=800&q=80" alt="Front Left View" class="img-natural" crossorigin="anonymous">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1 bg-zinc-950/90 text-white text-[10px] px-2 py-1 rounded shadow">
+                                <button type="button" onclick="analyzeImageWithAI('p1-img1', 'vehicle_photo')" title="ให้ AI วิเคราะห์รุ่นรถและทะเบียนจากภาพนี้" class="text-[#c7f400] hover:underline px-1 border-r border-zinc-700 font-bold">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI วิเคราะห์
+                                </button>
+                                <button type="button" onclick="toggleImageFitMode('p1-img1', this)" title="สลับโหมด: สัดส่วนจริง / เต็มกรอบ" class="hover:text-[#c7f400] px-1 border-r border-zinc-700">
+                                    <i class="fa-solid fa-expand"></i>
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400] pl-1">
+                                    <i class="fa-solid fa-camera"></i> เปลี่ยนรูป
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p1-img1', 'vehicle_photo')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p1-img1" data-sync="p1-photo-box" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบรูป">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+
+                        <!-- Slot 2 -->
+                        <div id="box-p1-img2" class="img-card-container p1-photo-box" style="height: 168px;">
+                            <img id="p1-img2" src="https://images.unsplash.com/photo-1586191582150-f844517efd03?auto=format&fit=crop&w=800&q=80" alt="Front Right View" class="img-natural" crossorigin="anonymous">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1 bg-zinc-950/90 text-white text-[10px] px-2 py-1 rounded shadow">
+                                <button type="button" onclick="analyzeImageWithAI('p1-img2', 'vehicle_photo')" title="ให้ AI วิเคราะห์รุ่นรถและทะเบียนจากภาพนี้" class="text-[#c7f400] hover:underline px-1 border-r border-zinc-700 font-bold">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI วิเคราะห์
+                                </button>
+                                <button type="button" onclick="toggleImageFitMode('p1-img2', this)" title="สลับโหมด: สัดส่วนจริง / เต็มกรอบ" class="hover:text-[#c7f400] px-1 border-r border-zinc-700">
+                                    <i class="fa-solid fa-expand"></i>
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400] pl-1">
+                                    <i class="fa-solid fa-camera"></i> เปลี่ยนรูป
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p1-img2', 'vehicle_photo')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p1-img2" data-sync="p1-photo-box" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบรูป">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+
+                        <!-- Slot 3 -->
+                        <div id="box-p1-img3" class="img-card-container p1-photo-box" style="height: 168px;">
+                            <img id="p1-img3" src="https://images.unsplash.com/photo-1519003722824-194d4455a60c?auto=format&fit=crop&w=800&q=80" alt="Operation View" class="img-natural" crossorigin="anonymous">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1 bg-zinc-950/90 text-white text-[10px] px-2 py-1 rounded shadow">
+                                <button type="button" onclick="toggleImageFitMode('p1-img3', this)" title="สลับโหมด: สัดส่วนจริง / เต็มกรอบ" class="hover:text-[#c7f400] px-1 border-r border-zinc-700">
+                                    <i class="fa-solid fa-expand"></i> พอดีภาพ
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400] pl-1">
+                                    <i class="fa-solid fa-camera"></i> เปลี่ยนรูป
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p1-img3')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p1-img3" data-sync="p1-photo-box" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบรูป">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+
+                        <!-- Slot 4 -->
+                        <div id="box-p1-img4" class="img-card-container p1-photo-box" style="height: 168px;">
+                            <img id="p1-img4" src="https://images.unsplash.com/photo-1592838064575-70ed626d3a0e?auto=format&fit=crop&w=800&q=80" alt="Heavy Cargo View" class="img-natural" crossorigin="anonymous">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1 bg-zinc-950/90 text-white text-[10px] px-2 py-1 rounded shadow">
+                                <button type="button" onclick="toggleImageFitMode('p1-img4', this)" title="สลับโหมด: สัดส่วนจริง / เต็มกรอบ" class="hover:text-[#c7f400] px-1 border-r border-zinc-700">
+                                    <i class="fa-solid fa-expand"></i> พอดีภาพ
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400] pl-1">
+                                    <i class="fa-solid fa-camera"></i> เปลี่ยนรูป
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p1-img4')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p1-img4" data-sync="p1-photo-box" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบรูป">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+
+                        <!-- Slot 5 -->
+                        <div id="box-p1-img5" class="img-card-container p1-photo-box" style="height: 168px;">
+                            <img id="p1-img5" src="https://images.unsplash.com/photo-1565891741441-64926e441838?auto=format&fit=crop&w=800&q=80" alt="Rear & Side Angle" class="img-natural" crossorigin="anonymous">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1 bg-zinc-950/90 text-white text-[10px] px-2 py-1 rounded shadow">
+                                <button type="button" onclick="toggleImageFitMode('p1-img5', this)" title="สลับโหมด: สัดส่วนจริง / เต็มกรอบ" class="hover:text-[#c7f400] px-1 border-r border-zinc-700">
+                                    <i class="fa-solid fa-expand"></i> พอดีภาพ
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400] pl-1">
+                                    <i class="fa-solid fa-camera"></i> เปลี่ยนรูป
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p1-img5')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p1-img5" data-sync="p1-photo-box" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบรูป">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+
+                        <!-- Slot 6 -->
+                        <div id="box-p1-img6" class="img-card-container p1-photo-box" style="height: 168px;">
+                            <img id="p1-img6" src="https://images.unsplash.com/photo-1501700493788-fa1a4fc9fe62?auto=format&fit=crop&w=800&q=80" alt="Safety & Equipment Detail" class="img-natural" crossorigin="anonymous">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1 bg-zinc-950/90 text-white text-[10px] px-2 py-1 rounded shadow">
+                                <button type="button" onclick="toggleImageFitMode('p1-img6', this)" title="สลับโหมด: สัดส่วนจริง / เต็มกรอบ" class="hover:text-[#c7f400] px-1 border-r border-zinc-700">
+                                    <i class="fa-solid fa-expand"></i> พอดีภาพ
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400] pl-1">
+                                    <i class="fa-solid fa-camera"></i> เปลี่ยนรูป
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p1-img6')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p1-img6" data-sync="p1-photo-box" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบรูป">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p1-footer" class="pdf-text-fix font-medium">เอกสารข้อมูลรถบรรทุกสำหรับเสนอพิจารณา • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 1 จาก 7</span>
+                </div>
+            </section>
+
+            <!-- PAGE 2: Vehicle Registration Certificate -->
+            <section id="page-2" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 2</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="analyzeImageWithAI('p2-doc-img', 'registration')" class="px-2.5 py-1 bg-[#c7f400] hover:bg-[#b5de00] text-zinc-950 font-bold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านเล่มทะเบียน
+                            </button>
+                            <button onclick="openPageEditModal(2)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลหน้านี้
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(2, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(2)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-2" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 2 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2.5 rounded-lg shadow-sm mb-3 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p2-subtitle" class="banner-subtitle-badge pdf-text-fix">เอกสารสำคัญกรมการขนส่งทางบก</span></div>
+                            <h3 id="p2-title" class="text-base font-bold text-white pdf-text-fix">รายการจดทะเบียนรถ (Vehicle Registration Details)</h3>
+                        </div>
+                        <div class="bg-[#c7f400] px-3 py-1 rounded text-center flex-shrink-0 shadow-sm">
+                            <span class="text-[9px] text-zinc-800 font-bold block pdf-text-fix">ทะเบียนรถ</span>
+                            <span id="p2-reg" class="font-bold text-xs text-zinc-950 pdf-text-fix">73-3371 สระบุรี</span>
+                        </div>
+                    </div>
+
+                    <!-- Scan Document Container -->
+                    <div class="border border-zinc-200 rounded-lg p-2.5 bg-zinc-50">
+                        <span class="text-xs font-semibold text-zinc-800 block mb-1.5 flex items-center gap-1.5 pdf-text-fix">
+                            <i class="fa-solid fa-file-contract text-lime-600"></i> <span id="p2-doclabel">สำเนาหน้าใบรายการจดทะเบียนแนบ (Official Document Copy)</span>
+                        </span>
+                        
+                        <!-- Grid Layout for Document Scan & Tax Sticker -->
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <!-- Main Registration Scan (2 Columns) -->
+                            <div id="box-p2-doc" data-doc-type="registration" class="col-span-2 img-card-container bg-white p-1" style="height: 460px;">
+                                <img id="p2-doc-img" src="https://placehold.co/700x500/e4e4e7/3f3f46?text=Vehicle+Registration+Document+Scan" alt="Registration Scan" class="img-document-fit">
+                                <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                    <button type="button" onclick="analyzeImageWithAI('p2-doc-img', 'registration')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านข้อมูล
+                                    </button>
+                                    <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                        <i class="fa-solid fa-upload"></i> อัปโหลดสแกน
+                                        <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p2-doc-img', 'registration')">
+                                    </label>
+                                </div>
+                                <div class="no-print frame-resize-handle" data-target="box-p2-doc" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                    <div class="frame-resize-pill"></div>
+                                </div>
+                            </div>
+
+                            <!-- Annual Tax Sticker Slot (1 Column) -->
+                            <div class="col-span-1 border border-zinc-200 rounded-lg p-2 bg-white flex flex-col justify-between">
+                                <div>
+                                    <span class="text-[11px] font-bold text-zinc-800 block mb-1 text-center pdf-text-fix border-b border-zinc-200 pb-1">
+                                        <i class="fa-solid fa-receipt text-lime-600"></i> ป้ายภาษีประจำปี
+                                    </span>
+                                    <div id="box-p2-tax" data-doc-type="tax_sticker" class="img-card-container bg-zinc-50 p-1" style="height: 400px;">
+                                        <img id="p2-tax-img" src="https://placehold.co/400x500/f7fee7/3f6212?text=Tax+Sticker+Scan" alt="Annual Tax Sticker" class="img-document-fit">
+                                        <div class="no-print img-controls-overlay absolute top-2 right-2 flex flex-col gap-1 bg-zinc-950/90 text-white text-[10px] px-2 py-1 rounded shadow">
+                                            <button type="button" onclick="analyzeImageWithAI('p2-tax-img', 'tax_sticker')" class="text-[#c7f400] hover:underline font-bold flex items-center gap-1">
+                                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านป้ายภาษี
+                                            </button>
+                                            <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                                <i class="fa-solid fa-upload"></i> อัปโหลดป้ายภาษี
+                                                <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p2-tax-img', 'tax_sticker')">
+                                            </label>
+                                        </div>
+                                        <div class="no-print frame-resize-handle" data-target="box-p2-tax" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                            <div class="frame-resize-pill"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-center pt-1">
+                                    <span class="text-[9px] text-zinc-400 block pdf-text-fix">เครื่องหมายแสดงการเสียภาษีประจำปี</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p2-footer" class="pdf-text-fix font-medium">เอกสารตรวจสอบข้อมูลทะเบียนขนส่ง • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 2 จาก 9</span>
+                </div>
+            </section>
+
+            <!-- PAGE 3: Trailer Registration Certificate & Annual Tax Sticker (หางลาก) -->
+            <section id="page-3" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 3</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="analyzeImageWithAI('p3-doc-img', 'trailer_registration')" class="px-2.5 py-1 bg-[#c7f400] hover:bg-[#b5de00] text-zinc-950 font-bold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านเล่มทะเบียนหางลาก
+                            </button>
+                            <button onclick="openPageEditModal(3)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลหน้านี้
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(3, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(3)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-3" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 3 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2.5 rounded-lg shadow-sm mb-3 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p3-subtitle" class="banner-subtitle-badge pdf-text-fix">เอกสารสำคัญกรมการขนส่งทางบก (หางลาก)</span></div>
+                            <h3 id="p3-title" class="text-base font-bold text-white pdf-text-fix">รายการจดทะเบียนรถ และป้ายภาษีประจำปี (หางลาก)</h3>
+                        </div>
+                        <div class="bg-[#c7f400] px-3 py-1 rounded text-center flex-shrink-0 shadow-sm">
+                            <span class="text-[9px] text-zinc-800 font-bold block pdf-text-fix">ทะเบียนหางลาก</span>
+                            <span id="p3-reg" class="font-bold text-xs text-zinc-950 pdf-text-fix">72-4418 สระบุรี</span>
+                        </div>
+                    </div>
+
+                    <!-- Scan Document Container -->
+                    <div class="border border-zinc-200 rounded-lg p-2.5 bg-zinc-50">
+                        <span class="text-xs font-semibold text-zinc-800 block mb-1.5 flex items-center gap-1.5 pdf-text-fix">
+                            <i class="fa-solid fa-file-contract text-lime-600"></i> <span id="p3-doclabel">สำเนาหน้าใบรายการจดทะเบียนหางลากแนบ (Official Trailer Document Copy)</span>
+                        </span>
+                        
+                        <!-- Grid Layout for Trailer Document Scan & Tax Sticker -->
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <!-- Main Trailer Registration Scan (2 Columns) -->
+                            <div id="box-p3-doc" data-doc-type="trailer_registration" class="col-span-2 img-card-container bg-white p-1" style="height: 460px;">
+                                <img id="p3-doc-img" src="https://placehold.co/700x500/e4e4e7/3f3f46?text=Trailer+Registration+Document+Scan" alt="Trailer Registration Scan" class="img-document-fit">
+                                <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                    <button type="button" onclick="analyzeImageWithAI('p3-doc-img', 'trailer_registration')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านข้อมูล
+                                    </button>
+                                    <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                        <i class="fa-solid fa-upload"></i> อัปโหลดสแกน
+                                        <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p3-doc-img', 'trailer_registration')">
+                                    </label>
+                                </div>
+                                <div class="no-print frame-resize-handle" data-target="box-p3-doc" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                    <div class="frame-resize-pill"></div>
+                                </div>
+                            </div>
+
+                            <!-- Annual Tax Sticker Slot for Trailer (1 Column) -->
+                            <div class="col-span-1 border border-zinc-200 rounded-lg p-2 bg-white flex flex-col justify-between">
+                                <div>
+                                    <span class="text-[11px] font-bold text-zinc-800 block mb-1 text-center pdf-text-fix border-b border-zinc-200 pb-1">
+                                        <i class="fa-solid fa-receipt text-lime-600"></i> ป้ายภาษีประจำปี (หางลาก)
+                                    </span>
+                                    <div id="box-p3-tax" data-doc-type="trailer_tax_sticker" class="img-card-container bg-zinc-50 p-1" style="height: 400px;">
+                                        <img id="p3-tax-img" src="https://placehold.co/400x500/f7fee7/3f6212?text=Trailer+Tax+Sticker+Scan" alt="Trailer Annual Tax Sticker" class="img-document-fit">
+                                        <div class="no-print img-controls-overlay absolute top-2 right-2 flex flex-col gap-1 bg-zinc-950/90 text-white text-[10px] px-2 py-1 rounded shadow">
+                                            <button type="button" onclick="analyzeImageWithAI('p3-tax-img', 'trailer_tax_sticker')" class="text-[#c7f400] hover:underline font-bold flex items-center gap-1">
+                                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านป้ายภาษี
+                                            </button>
+                                            <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                                <i class="fa-solid fa-upload"></i> อัปโหลดป้ายภาษี
+                                                <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p3-tax-img', 'trailer_tax_sticker')">
+                                            </label>
+                                        </div>
+                                        <div class="no-print frame-resize-handle" data-target="box-p3-tax" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                            <div class="frame-resize-pill"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-center pt-1">
+                                    <span class="text-[9px] text-zinc-400 block pdf-text-fix">เครื่องหมายแสดงการเสียภาษีประจำปีหางลาก</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p3-footer" class="pdf-text-fix font-medium">เอกสารตรวจสอบข้อมูลทะเบียนขนส่ง (หางลาก) • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 3 จาก 9</span>
+                </div>
+            </section>
+
+            <!-- PAGE 4: Compulsory Motor Insurance (พ.ร.บ. หัวลาก) -->
+            <section id="page-4" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 4</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="analyzeImageWithAI('p4-doc-img', 'compulsory_ins')" class="px-2.5 py-1 bg-[#c7f400] hover:bg-[#b5de00] text-zinc-950 font-bold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่าน พ.ร.บ.
+                            </button>
+                            <button onclick="openPageEditModal(4)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลหน้านี้
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(4, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(4)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-4" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 4 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2.5 rounded-lg shadow-sm mb-3 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p4-subtitle" class="banner-subtitle-badge pdf-text-fix">ประกันภัยรถยนต์คุ้มครองผู้ประสบภัย</span></div>
+                            <h3 id="p4-title" class="text-base font-bold text-white pdf-text-fix">รายละเอียดกรมธรรม์ พ.ร.บ. (Compulsory Insurance)</h3>
+                        </div>
+                        <div class="bg-zinc-950/90 px-3 py-1 rounded text-right border border-[#c7f400]/50 flex-shrink-0">
+                            <span class="text-[9px] text-zinc-400 block pdf-text-fix">ผู้รับประกันภัย</span>
+                            <span id="p4-insurer" class="font-bold text-xs text-[#c7f400] pdf-text-fix">วิริยะประกันภัย</span>
+                        </div>
+                    </div>
+
+                    <!-- Insurance Summary Card -->
+                    <div class="grid grid-cols-3 gap-3 mb-3">
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-zinc-900 p-2.5 rounded-lg">
+                            <span class="text-[10px] text-zinc-500 block pdf-text-fix">เลขที่กรมธรรม์ / Policy No.</span>
+                            <span id="p4-policy" class="font-mono font-bold text-xs text-zinc-900 pdf-text-fix">69203/05/E073392</span>
+                        </div>
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-zinc-900 p-2.5 rounded-lg">
+                            <span class="text-[10px] text-zinc-500 block pdf-text-fix">ระยะเวลาคุ้มครอง / Period</span>
+                            <span id="p4-period" class="font-bold text-xs text-zinc-900 pdf-text-fix">30/09/2569 - 30/09/2570</span>
+                        </div>
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-lime-500 p-2.5 rounded-lg">
+                            <span class="text-[10px] text-zinc-500 block pdf-text-fix">วงเงินความคุ้มครองสูงสุด</span>
+                            <span id="p4-coverage" class="font-bold text-xs text-lime-700 pdf-text-fix">504,000 บาท/คน</span>
+                        </div>
+                    </div>
+
+                    <!-- Document Image Scan Container -->
+                    <div class="border border-zinc-200 rounded-lg p-2.5 bg-white">
+                        <span class="text-xs font-semibold text-zinc-800 block mb-1.5 flex items-center gap-1.5 pdf-text-fix">
+                            <i class="fa-solid fa-shield-halved text-lime-600"></i> <span id="p4-doclabel">เอกสารตารางกรมธรรม์ประกันภัย พ.ร.บ. ฉบับจริง</span>
+                        </span>
+                        <div id="box-p4-doc" data-doc-type="compulsory_ins" class="img-card-container bg-zinc-50 p-1" style="height: 540px;">
+                            <img id="p4-doc-img" src="https://placehold.co/700x500/e4e4e7/3f3f46?text=Compulsory+Insurance+Policy+Scan" alt="พ.ร.บ. Document" class="img-document-fit">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                <button type="button" onclick="analyzeImageWithAI('p4-doc-img', 'compulsory_ins')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านข้อมูล
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                    <i class="fa-solid fa-upload"></i> อัปโหลดสแกน
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p4-doc-img', 'compulsory_ins')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p4-doc" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p4-footer" class="pdf-text-fix font-medium">เอกสารตารางกรมธรรม์คุ้มครองผู้ประสบภัยจากรถ • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 4 จาก 9</span>
+                </div>
+            </section>
+
+            <!-- PAGE 5: Trailer Compulsory Motor Insurance (พ.ร.บ. หางลาก) -->
+            <section id="page-5" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 5</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="analyzeImageWithAI('p5-doc-img', 'trailer_compulsory_ins')" class="px-2.5 py-1 bg-[#c7f400] hover:bg-[#b5de00] text-zinc-950 font-bold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่าน พ.ร.บ. หางลาก
+                            </button>
+                            <button onclick="openPageEditModal(5)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลหน้านี้
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(5, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(5)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-5" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 5 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2.5 rounded-lg shadow-sm mb-3 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p5-subtitle" class="banner-subtitle-badge pdf-text-fix">ประกันภัยรถยนต์คุ้มครองผู้ประสบภัย (หางลาก)</span></div>
+                            <h3 id="p5-title" class="text-base font-bold text-white pdf-text-fix">รายละเอียดกรมธรรม์ พ.ร.บ. หางลาก (Trailer Compulsory Insurance)</h3>
+                        </div>
+                        <div class="bg-zinc-950/90 px-3 py-1 rounded text-right border border-[#c7f400]/50 flex-shrink-0">
+                            <span class="text-[9px] text-zinc-400 block pdf-text-fix">ผู้รับประกันภัย</span>
+                            <span id="p5-insurer" class="font-bold text-xs text-[#c7f400] pdf-text-fix">วิริยะประกันภัย</span>
+                        </div>
+                    </div>
+
+                    <!-- Insurance Summary Card -->
+                    <div class="grid grid-cols-3 gap-3 mb-3">
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-zinc-900 p-2.5 rounded-lg">
+                            <span class="text-[10px] text-zinc-500 block pdf-text-fix">เลขที่กรมธรรม์ / Policy No.</span>
+                            <span id="p5-policy" class="font-mono font-bold text-xs text-zinc-900 pdf-text-fix">69203/05/E073393</span>
+                        </div>
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-zinc-900 p-2.5 rounded-lg">
+                            <span class="text-[10px] text-zinc-500 block pdf-text-fix">ระยะเวลาคุ้มครอง / Period</span>
+                            <span id="p5-period" class="font-bold text-xs text-zinc-900 pdf-text-fix">30/09/2569 - 30/09/2570</span>
+                        </div>
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-lime-500 p-2.5 rounded-lg">
+                            <span class="text-[10px] text-zinc-500 block pdf-text-fix">วงเงินความคุ้มครองสูงสุด</span>
+                            <span id="p5-coverage" class="font-bold text-xs text-lime-700 pdf-text-fix">504,000 บาท/คน</span>
+                        </div>
+                    </div>
+
+                    <!-- Document Image Scan Container -->
+                    <div class="border border-zinc-200 rounded-lg p-2.5 bg-white">
+                        <span class="text-xs font-semibold text-zinc-800 block mb-1.5 flex items-center gap-1.5 pdf-text-fix">
+                            <i class="fa-solid fa-shield-halved text-lime-600"></i> <span id="p5-doclabel">เอกสารตารางกรมธรรม์ประกันภัย พ.ร.บ. หางลาก ฉบับจริง</span>
+                        </span>
+                        <div id="box-p5-doc" data-doc-type="trailer_compulsory_ins" class="img-card-container bg-zinc-50 p-1" style="height: 540px;">
+                            <img id="p5-doc-img" src="https://placehold.co/700x500/e4e4e7/3f3f46?text=Trailer+Compulsory+Insurance+Policy+Scan" alt="พ.ร.บ. หางลาก Document" class="img-document-fit">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                <button type="button" onclick="analyzeImageWithAI('p5-doc-img', 'trailer_compulsory_ins')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านข้อมูล
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                    <i class="fa-solid fa-upload"></i> อัปโหลดสแกน
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p5-doc-img', 'trailer_compulsory_ins')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p5-doc" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p5-footer" class="pdf-text-fix font-medium">เอกสารตารางกรมธรรม์คุ้มครองผู้ประสบภัยจากรถ (หางลาก) • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 5 จาก 9</span>
+                </div>
+            </section>
+
+            <!-- PAGE 6: Goods in Transit Insurance -->
+            <section id="page-6" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 6</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="analyzeImageWithAI('p6-doc-img', 'cargo_ins')" class="px-2.5 py-1 bg-[#c7f400] hover:bg-[#b5de00] text-zinc-950 font-bold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านประกันสินค้า
+                            </button>
+                            <button onclick="openPageEditModal(6)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลหน้านี้
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(6, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(6)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-6" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 6 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2.5 rounded-lg shadow-sm mb-3 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p6-subtitle" class="banner-subtitle-badge pdf-text-fix">การคุ้มครองสินค้าและสัมภาระ</span></div>
+                            <h3 id="p6-title" class="text-base font-bold text-white pdf-text-fix">รายละเอียดประกันภัยความรับผิดชอบผู้ขนส่ง (Cargo Insurance)</h3>
+                        </div>
+                        <div class="bg-[#c7f400] text-zinc-950 px-3 py-1 rounded text-center font-bold flex-shrink-0 shadow-sm">
+                            <span class="text-[9px] text-zinc-800 block pdf-text-fix">ทุนประกันภัยสินค้า</span>
+                            <span id="p6-suminsured" class="text-xs pdf-text-fix">4,000,000 บาท</span>
+                        </div>
+                    </div>
+
+                    <!-- Highlights Table -->
+                    <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-lime-500 rounded-lg p-2.5 mb-3">
+                        <div class="grid grid-cols-2 gap-2.5 text-[11px]">
+                            <div>
+                                <span class="text-zinc-500 block pdf-text-fix">บริษัทผู้รับประกัน:</span>
+                                <span id="p6-insurer" class="font-bold text-zinc-900 pdf-text-fix">บริษัท วิริยะประกันภัย จำกัด (มหาชน)</span>
+                            </div>
+                            <div>
+                                <span class="text-zinc-500 block pdf-text-fix">เลขที่กรมธรรม์:</span>
+                                <span id="p6-policy" class="font-mono font-bold text-zinc-900 pdf-text-fix">03178-26401/POL/001080-091</span>
+                            </div>
+                            <div>
+                                <span class="text-zinc-500 block pdf-text-fix">ขอบเขตความคุ้มครอง:</span>
+                                <span id="p6-scope" class="font-bold text-zinc-900 pdf-text-fix">เครื่องจักรทุกประเภท, สินค้าทั่วไป (ในไทย)</span>
+                            </div>
+                            <div>
+                                <span class="text-zinc-500 block pdf-text-fix">ระยะเวลาคุ้มครอง:</span>
+                                <span id="p6-period" class="font-bold text-lime-700 pdf-text-fix">17 เมษายน 2569 - 17 เมษายน 2570</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Document Scan -->
+                    <div class="border border-zinc-200 rounded-lg p-2.5 bg-white">
+                        <span class="text-xs font-semibold text-zinc-800 block mb-1.5 flex items-center gap-1.5 pdf-text-fix">
+                            <i class="fa-solid fa-box-archive text-lime-600"></i> <span id="p6-doclabel">สำเนาตารางกรมธรรม์ประกันภัยความรับผิดของผู้ขนส่ง</span>
+                        </span>
+                        <div id="box-p6-doc" data-doc-type="cargo_ins" class="img-card-container bg-zinc-50 p-1" style="height: 530px;">
+                            <img id="p6-doc-img" src="https://placehold.co/700x500/e4e4e7/3f3f46?text=Cargo+Insurance+Policy+Scan" alt="Cargo Insurance Scan" class="img-document-fit">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                <button type="button" onclick="analyzeImageWithAI('p6-doc-img', 'cargo_ins')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านข้อมูล
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                    <i class="fa-solid fa-upload"></i> อัปโหลดสแกน
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p6-doc-img', 'cargo_ins')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p6-doc" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p6-footer" class="pdf-text-fix font-medium">เอกสารการรับประกันภัยความเสียหายต่อสินค้าที่ขนส่ง • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 6 จาก 9</span>
+                </div>
+            </section>
+
+            <!-- PAGE 7: Commercial Motor Insurance Type 1 -->
+            <section id="page-7" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 7</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="analyzeImageWithAI('p7-doc-img', 'motor_ins_1')" class="px-2.5 py-1 bg-[#c7f400] hover:bg-[#b5de00] text-zinc-950 font-bold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านประกันชั้น 1
+                            </button>
+                            <button onclick="openPageEditModal(7)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลหน้านี้
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(7, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(7)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-7" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 7 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2.5 rounded-lg shadow-sm mb-3 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p7-subtitle" class="banner-subtitle-badge pdf-text-fix">ประกันภาคสมัครใจประเภท 1</span></div>
+                            <h3 id="p7-title" class="text-base font-bold text-white pdf-text-fix">รายละเอียดประกันภัยรถยนต์ Class 1 (Motor Insurance Type 1)</h3>
+                        </div>
+                        <div class="bg-zinc-950/90 px-3 py-1 rounded text-right border border-[#c7f400]/50 flex-shrink-0">
+                            <span class="text-[9px] text-zinc-400 block pdf-text-fix">ประเภทความคุ้มครอง</span>
+                            <span id="p7-type" class="font-bold text-xs text-[#c7f400] pdf-text-fix">ประกันชั้น 1 (วิริยะ)</span>
+                        </div>
+                    </div>
+
+                    <!-- Highlights Table -->
+                    <div class="grid grid-cols-3 gap-3 mb-3 text-[11px]">
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-zinc-900 p-2.5 rounded-lg">
+                            <span class="text-zinc-500 block pdf-text-fix">ความเสียหายต่อชีวิต/ทรัพย์สิน:</span>
+                            <span id="p7-thirdparty" class="font-bold text-zinc-900 pdf-text-fix">20,000,000 บาท/ครั้ง</span>
+                        </div>
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-zinc-900 p-2.5 rounded-lg">
+                            <span class="text-zinc-500 block pdf-text-fix">รถยนต์สูญหาย / ไฟไหม้:</span>
+                            <span id="p7-damage" class="font-bold text-zinc-900 pdf-text-fix">1,000,000 บาท</span>
+                        </div>
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-lime-500 p-2.5 rounded-lg">
+                            <span class="text-zinc-500 block pdf-text-fix">ระยะเวลาประกันภัย:</span>
+                            <span id="p7-period" class="font-bold text-lime-700 pdf-text-fix">17/04/2569 - 17/04/2570</span>
+                        </div>
+                    </div>
+
+                    <!-- Document Scan -->
+                    <div class="border border-zinc-200 rounded-lg p-2.5 bg-white">
+                        <span class="text-xs font-semibold text-zinc-800 block mb-1.5 flex items-center gap-1.5 pdf-text-fix">
+                            <i class="fa-solid fa-car-burst text-lime-600"></i> <span id="p7-doclabel">สำเนาตารางกรมธรรม์ประกันภัยรถยนต์ประเภท 1</span>
+                        </span>
+                        <div id="box-p7-doc" data-doc-type="motor_ins_1" class="img-card-container bg-zinc-50 p-1" style="height: 530px;">
+                            <img id="p7-doc-img" src="https://placehold.co/700x500/e4e4e7/3f3f46?text=Motor+Insurance+Type+1+Scan" alt="Motor Insurance Type 1 Scan" class="img-document-fit">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                <button type="button" onclick="analyzeImageWithAI('p7-doc-img', 'motor_ins_1')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านข้อมูล
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                    <i class="fa-solid fa-upload"></i> อัปโหลดสแกน
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p7-doc-img', 'motor_ins_1')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p7-doc" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p7-footer" class="pdf-text-fix font-medium">เอกสารตารางประกันภัยรถยนต์ประเภท 1 • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 7 จาก 9</span>
+                </div>
+            </section>
+
+            <!-- PAGE 8: International Transport Permit -->
+            <section id="page-8" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 8</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="analyzeImageWithAI('p8-doc-img', 'intl_permit')" class="px-2.5 py-1 bg-[#c7f400] hover:bg-[#b5de00] text-zinc-950 font-bold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านเล่มเขียว
+                            </button>
+                            <button onclick="openPageEditModal(8)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลหน้านี้
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(8, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(8)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-8" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 8 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2.5 rounded-lg shadow-sm mb-3 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p8-subtitle" class="banner-subtitle-badge pdf-text-fix">หนังสืออนุญาตการขนส่งระหว่างประเทศ</span></div>
+                            <h3 id="p8-title" class="text-base font-bold text-white pdf-text-fix">International Transport Permit (Cross-Border Permit)</h3>
+                        </div>
+                        <div class="bg-zinc-950/90 px-3 py-1 rounded text-right border border-[#c7f400]/50 flex-shrink-0">
+                            <span class="text-[9px] text-zinc-400 block pdf-text-fix">Permit No.</span>
+                            <span id="p8-permitno" class="font-mono font-bold text-xs text-[#c7f400] pdf-text-fix">68004993</span>
+                        </div>
+                    </div>
+
+                    <!-- Info Summary Grid -->
+                    <div class="grid grid-cols-2 gap-3 mb-3 text-[11px]">
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-zinc-900 p-2.5 rounded-lg">
+                            <span class="text-zinc-500 block pdf-text-fix">ชื่อผู้รับอนุญาต (Operator):</span>
+                            <span id="p8-operator" class="font-bold text-zinc-900 pdf-text-fix">T-REX TRANSPORT CO.,LTD.</span>
+                        </div>
+                        <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-lime-500 p-2.5 rounded-lg">
+                            <span class="text-zinc-500 block pdf-text-fix">ระยะเวลาอนุญาต (Validity):</span>
+                            <span id="p8-validity" class="font-bold text-lime-700 pdf-text-fix">5 Jul 2026 - 30 Sep 2027</span>
+                        </div>
+                    </div>
+
+                    <!-- Document Scan Image -->
+                    <div class="border border-zinc-200 rounded-lg p-2.5 bg-white">
+                        <span class="text-xs font-semibold text-zinc-800 block mb-1.5 flex items-center gap-1.5 pdf-text-fix">
+                            <i class="fa-solid fa-passport text-lime-600"></i> <span id="p8-doclabel">สำเนาหนังสืออนุญาตรถระหว่างประเทศ (เล่มเขียว)</span>
+                        </span>
+                        <div id="box-p8-doc" data-doc-type="intl_permit" class="img-card-container bg-zinc-50 p-1" style="height: 540px;">
+                            <img id="p8-doc-img" src="https://placehold.co/700x500/e4e4e7/3f3f46?text=International+Transport+Permit+Scan" alt="International Transport Permit" class="img-document-fit">
+                            <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                <button type="button" onclick="analyzeImageWithAI('p8-doc-img', 'intl_permit')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านข้อมูล
+                                </button>
+                                <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                    <i class="fa-solid fa-upload"></i> อัปโหลดสแกน
+                                    <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p8-doc-img', 'intl_permit')">
+                                </label>
+                            </div>
+                            <div class="no-print frame-resize-handle" data-target="box-p8-doc" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                <div class="frame-resize-pill"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p8-footer" class="pdf-text-fix font-medium">เอกสารอนุญาตขนส่งข้ามแดนและระหว่างประเทศ • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 8 จาก 9</span>
+                </div>
+            </section>
+
+            <!-- PAGE 9: Driver Information & Credentials -->
+            <section id="page-9" class="a4-page">
+                <div>
+                    <!-- Toolbar -->
+                    <div class="no-print bg-zinc-100 border border-zinc-200 rounded-lg px-3 py-1.5 mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-zinc-800"><i class="fa-solid fa-sliders text-lime-600"></i> จัดการหน้า 9</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="openPageEditModal(9)" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-[#c7f400] font-semibold rounded shadow-sm flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลหน้านี้
+                            </button>
+                            <label class="flex items-center gap-1.5 cursor-pointer font-medium text-zinc-700 border-l border-zinc-300 pl-2">
+                                <input type="checkbox" checked onchange="togglePageActive(9, this.checked)" class="rounded text-lime-600">
+                                <span>เปิดใช้งาน</span>
+                            </label>
+                            <button onclick="exportSinglePagePDF(9)" class="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded shadow-sm">
+                                <i class="fa-solid fa-download text-[#c7f400]"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="company-header border-b-2 border-zinc-900 pb-2 mb-2 flex justify-between items-center">
+                        <div class="pr-2 border-l-4 border-[#c7f400] pl-2.5">
+                            <h2 class="company-name text-lg font-bold text-zinc-950 pdf-text-fix">บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด</h2>
+                            <p class="company-address text-[11px] text-zinc-600 mt-0.5 pdf-text-fix">เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510</p>
+                        </div>
+                        <div class="w-28 h-12 flex items-center justify-end flex-shrink-0">
+                            <img id="logo-preview-9" src="https://placehold.co/220x85/09090b/c7f400?text=T-REX+TRANSPORT" alt="Logo" class="max-h-full max-w-full w-auto h-auto object-contain rounded">
+                        </div>
+                    </div>
+
+                    <!-- Title Banner Page 9 -->
+                    <div class="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-800 text-white px-3.5 py-2.5 rounded-lg shadow-sm mb-3 flex justify-between items-center border-b-2 border-[#c7f400]">
+                        <div>
+                            <div><span id="p9-subtitle" class="banner-subtitle-badge pdf-text-fix">เอกสารประจำตัวพนักงานปฏิบัติการ</span></div>
+                            <h3 id="p9-title" class="text-base font-bold text-white pdf-text-fix">ข้อมูลพนักงานขับรถ (Driver Profile & Credentials)</h3>
+                        </div>
+                        <div class="bg-[#c7f400] text-zinc-950 px-3 py-1 rounded text-center flex-shrink-0 shadow-sm">
+                            <span class="text-[9px] text-zinc-800 font-bold block pdf-text-fix">ตำแหน่ง</span>
+                            <span id="p9-position" class="font-bold text-xs pdf-text-fix">พนักงานขับรถบรรทุกหนัก</span>
+                        </div>
+                    </div>
+
+                    <!-- Driver Information Card -->
+                    <div class="bg-zinc-50 border border-zinc-200 border-l-4 border-l-lime-500 rounded-lg p-3 mb-3">
+                        <div class="grid grid-cols-2 gap-3 text-[11px]">
+                            <div class="space-y-1.5">
+                                <div>
+                                    <span class="text-zinc-500 block pdf-text-fix">ชื่อ-นามสกุล (TH):</span>
+                                    <span class="font-bold text-xs text-zinc-950 pdf-text-fix"><span id="p9-drivername">นายกฤติมา ประสงค์สุข</span> <span id="p9-nickname" class="text-lime-700 font-semibold text-[11px]">(เชษฐ์)</span></span>
+                                </div>
+                                <div>
+                                    <span class="text-zinc-500 block pdf-text-fix">Name (EN):</span>
+                                    <span id="p9-drivername-en" class="font-semibold text-zinc-800 pdf-text-fix">MR. KRITTIMA PRASONSUK</span>
+                                </div>
+                                <div>
+                                    <span class="text-zinc-500 block pdf-text-fix">เบอร์โทรศัพท์ติดต่อ:</span>
+                                    <span id="p9-phone" class="font-bold text-zinc-900 text-[11px] flex items-center gap-1 pdf-text-fix">
+                                        <i class="fa-solid fa-phone text-lime-600"></i> 080-3234896
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1.5 border-l border-zinc-200 pl-3">
+                                <div>
+                                    <span class="text-zinc-500 block pdf-text-fix">เลขประจำตัวประชาชน (ID No.):</span>
+                                    <span id="p9-idno" class="font-mono font-bold text-zinc-900 text-[11px] pdf-text-fix">1 3199 00377 86 4</span>
+                                </div>
+                                <div>
+                                    <span class="text-zinc-500 block pdf-text-fix">วัน/เดือน/ปี เกิด (DOB):</span>
+                                    <span id="p9-dob" class="font-medium text-zinc-800 pdf-text-fix">22 เมษายน 2537 (22 Apr 1994)</span>
+                                </div>
+                                <div>
+                                    <span class="text-zinc-500 block pdf-text-fix">ประเภทใบอนุญาตขับขี่:</span>
+                                    <span id="p9-licencetype" class="font-bold text-zinc-950 bg-[#c7f400]/40 px-2 py-0.5 rounded border border-lime-500 inline-block text-[10px] pdf-text-fix">
+                                        ใบอนุญาตขับรถทุกประเภท ชนิดที่ 3 (บ.3)
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Scan Documents Display -->
+                    <div class="grid grid-cols-2 gap-3 mb-3">
+                        <div class="border border-zinc-200 rounded-lg p-2.5 bg-white">
+                            <span class="text-[11px] font-semibold text-zinc-800 block mb-1.5 flex justify-between items-center">
+                                <span class="flex items-center gap-1 pdf-text-fix"><i class="fa-solid fa-id-card text-lime-600"></i> <span id="p9-doclabel1">ใบอนุญาตขับรถชนิดที่ 3</span></span>
+                                <span id="p9-licence-exp" class="text-[9px] text-zinc-500 pdf-text-fix">หมดอายุ: 13 พ.ค. 2571</span>
+                            </span>
+                            <div id="box-p9-licence" data-doc-type="driver_licence" class="img-card-container p9-doc-box bg-zinc-50 p-1" style="height: 280px;">
+                                <img id="p9-licence-img" src="https://placehold.co/500x300/e4e4e7/3f3f46?text=Driving+Licence+Class+III+Scan" alt="Driving Licence Scan" class="img-document-fit">
+                                <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                    <button type="button" onclick="analyzeImageWithAI('p9-licence-img', 'driver_licence')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านใบขับขี่
+                                    </button>
+                                    <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                        <i class="fa-solid fa-upload"></i> อัปโหลด
+                                        <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p9-licence-img', 'driver_licence')">
+                                    </label>
+                                </div>
+                                <div class="no-print frame-resize-handle" data-target="box-p9-licence" data-sync="p9-doc-box" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                    <div class="frame-resize-pill"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="border border-zinc-200 rounded-lg p-2.5 bg-white">
+                            <span class="text-[11px] font-semibold text-zinc-800 block mb-1.5 flex justify-between items-center">
+                                <span class="flex items-center gap-1 pdf-text-fix"><i class="fa-solid fa-address-card text-lime-600"></i> <span id="p9-doclabel2">บัตรประจำตัวประชาชน</span></span>
+                                <span id="p9-id-exp" class="text-[9px] text-zinc-500 pdf-text-fix">หมดอายุ: 21 เม.ย. 2573</span>
+                            </span>
+                            <div id="box-p9-idcard" data-doc-type="id_card" class="img-card-container p9-doc-box bg-zinc-50 p-1" style="height: 280px;">
+                                <img id="p9-idcard-img" src="https://placehold.co/500x300/e4e4e7/3f3f46?text=Thai+National+ID+Card+Scan" alt="ID Card Scan" class="img-document-fit">
+                                <div class="no-print img-controls-overlay absolute top-2 right-2 flex items-center gap-1.5 bg-zinc-950/90 text-white text-[10px] px-2.5 py-1 rounded shadow">
+                                    <button type="button" onclick="analyzeImageWithAI('p9-idcard-img', 'id_card')" class="text-[#c7f400] hover:underline font-bold pr-1.5 border-r border-zinc-700 flex items-center gap-1">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> AI อ่านบัตร ปชช.
+                                    </button>
+                                    <label class="cursor-pointer flex items-center gap-1 hover:text-[#c7f400]">
+                                        <i class="fa-solid fa-upload"></i> อัปโหลด
+                                        <input type="file" accept="image/*" class="hidden" onchange="changeImage(event, 'p9-idcard-img', 'id_card')">
+                                    </label>
+                                </div>
+                                <div class="no-print frame-resize-handle" data-target="box-p9-idcard" data-sync="p9-doc-box" title="ลากขึ้น-ลงเพื่อปรับความสูงกรอบ">
+                                    <div class="frame-resize-pill"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Safety Standard Tagline -->
+                    <div class="bg-zinc-950 border-l-4 border-[#c7f400] rounded-lg p-2.5 flex justify-between items-center text-[11px] text-white font-medium shadow-sm">
+                        <span class="flex items-center gap-1.5 pdf-text-fix">
+                            <i class="fa-solid fa-shield-halved text-[#c7f400]"></i> บริการขนส่งมาตรฐานความปลอดภัย ไว้วางใจได้ 100%
+                        </span>
+                        <span id="p9-hotline" class="font-bold text-[#c7f400] pdf-text-fix">ติดต่อสายด่วน: 080-097-9991-2</span>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-zinc-200 pt-2 text-center text-[10px] text-zinc-500 flex justify-between items-center">
+                    <span id="p9-footer" class="pdf-text-fix font-medium">เอกสารตรวจสอบประวัติพนักงานขับรถขนส่ง • T-REX TRANSPORT</span>
+                    <span class="page-counter-label pdf-text-fix font-semibold text-zinc-700">หน้า 9 จาก 9</span>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- AI Smart Upload Hub Modal -->
+    <div id="smartAiUploadModal" class="no-print fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-zinc-950 text-white rounded-2xl shadow-2xl max-w-xl w-full border border-zinc-800 overflow-hidden">
+            <div class="px-5 py-4 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-[#c7f400] text-zinc-950 flex items-center justify-center font-bold">
+                        <i class="fa-solid fa-brain text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-base text-white">AI สแกนและสกัดข้อมูลเอกสารอัตโนมัติ</h3>
+                        <p class="text-xs text-zinc-400">อัปโหลดรูปภาพเอกสารใดก็ได้ AI จะระบุประเภทและเติมข้อมูลลงทุกหน้าที่เกี่ยวข้อง</p>
+                    </div>
+                </div>
+                <button onclick="closeSmartAiUploadModal()" class="text-zinc-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <div class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-300 mb-1.5">เลือกประเภทเอกสารเป้าหมาย (หรือให้ AI ตรวจสอบให้อัตโนมัติ)</label>
+                    <select id="smartAiDocTypeSelect" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:border-[#c7f400] outline-none">
+                        <option value="auto">✨ ให้ AI ตรวจจับประเภทเอกสารอัตโนมัติ (แนะนำ)</option>
+                        <option value="registration">หน้า 2: รายการจดทะเบียนรถ (หัวลาก)</option>
+                        <option value="tax_sticker">หน้า 2: ป้ายแสดงการเสียภาษีประจำปี (หัวลาก)</option>
+                        <option value="trailer_registration">หน้า 3: รายการจดทะเบียนรถ (หางลาก)</option>
+                        <option value="trailer_tax_sticker">หน้า 3: ป้ายแสดงการเสียภาษีประจำปี (หางลาก)</option>
+                        <option value="compulsory_ins">หน้า 4: กรมธรรม์ประกันภัย พ.ร.บ. (หัวลาก)</option>
+                        <option value="trailer_compulsory_ins">หน้า 5: กรมธรรม์ประกันภัย พ.ร.บ. (หางลาก)</option>
+                        <option value="cargo_ins">หน้า 6: กรมธรรม์ประกันภัยสินค้า (Cargo)</option>
+                        <option value="motor_ins_1">หน้า 7: กรมธรรม์ประกันภัยรถยนต์ ชั้น 1</option>
+                        <option value="intl_permit">หน้า 8: หนังสืออนุญาตรถระหว่างประเทศ (เล่มเขียว)</option>
+                        <option value="driver_licence">หน้า 9: ใบอนุญาตขับรถ (ใบขับขี่)</option>
+                        <option value="id_card">หน้า 9: บัตรประจำตัวประชาชน</option>
+                        <option value="vehicle_photo">หน้า 1: ภาพถ่ายตัวรถบรรทุก</option>
+                    </select>
+                </div>
+
+                <label for="smartAiFileInput" class="block border-2 border-dashed border-zinc-700 hover:border-[#c7f400] bg-zinc-900/60 rounded-xl p-6 text-center cursor-pointer transition group">
+                    <div class="w-12 h-12 rounded-full bg-zinc-800 group-hover:bg-[#c7f400]/20 text-[#c7f400] flex items-center justify-center mx-auto mb-2.5 transition">
+                        <i class="fa-solid fa-cloud-arrow-up text-xl"></i>
+                    </div>
+                    <p class="text-sm font-bold text-white">คลิกเพื่อเลือกรูปภาพเอกสาร หรือลากไฟล์มาวางที่นี่</p>
+                    <p class="text-xs text-zinc-400 mt-1">รองรับ JPG, PNG, WEBP — AI อ่านภาษาไทยและอังกฤษได้อย่างละเอียดแม่นยำ</p>
+                    <input type="file" id="smartAiFileInput" accept="image/*" class="hidden" onchange="handleSmartAiModalUpload(event)">
+                </label>
+
+                <div class="bg-zinc-900/90 border border-zinc-800 rounded-lg p-3 text-[11px] text-zinc-300 flex items-start gap-2.5">
+                    <i class="fa-solid fa-circle-info text-[#c7f400] mt-0.5"></i>
+                    <div>
+                        <span class="font-bold text-white">ความสามารถพิเศษ:</span> เมื่อ AI อ่านเลขทะเบียนรถหรือรุ่นรถได้ ระบบจะซิงค์ข้อมูลไปยังหน้าปก (หน้า 1) และหน้าทะเบียนรถ (หน้า 2) ให้ตรงกันโดยอัตโนมัติ
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI Processing Overlay Toast / Modal -->
+    <div id="aiProcessingOverlay" class="no-print fixed inset-0 bg-black/75 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4">
+        <div class="bg-zinc-950 border border-[#c7f400]/60 text-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center">
+            <div class="relative w-16 h-16 mx-auto mb-4">
+                <div class="absolute inset-0 rounded-full border-4 border-zinc-800"></div>
+                <div class="absolute inset-0 rounded-full border-4 border-[#c7f400] border-t-transparent animate-spin"></div>
+                <div class="absolute inset-0 flex items-center justify-center text-[#c7f400]">
+                    <i class="fa-solid fa-brain text-xl animate-pulse"></i>
+                </div>
+            </div>
+            <h4 class="font-bold text-base text-white mb-1">AI กำลังวิเคราะห์และสกัดข้อมูล...</h4>
+            <p id="aiProcessingStatus" class="text-xs text-zinc-400">กำลังตรวจสอบตัวอักษร เลขทะเบียน วันที่ และรายละเอียดจากเอกสาร</p>
+        </div>
+    </div>
+
+    <!-- Company Info Modal -->
+    <div id="companyModal" class="no-print fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border border-zinc-200">
+            <div class="bg-zinc-950 text-white px-5 py-3.5 flex justify-between items-center border-b-2 border-[#c7f400]">
+                <h3 class="font-bold text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-building text-[#c7f400]"></i> ตั้งค่าข้อมูลบริษัทและโลโก้
+                </h3>
+                <button onclick="toggleGlobalEditModal()" class="text-zinc-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-zinc-700 mb-1">อัปโหลดโลโก้บริษัท (แสดงทุกหน้า)</label>
+                    <input type="file" accept="image/*" onchange="handleLogoUpload(event)" class="w-full border border-zinc-300 rounded-lg p-1.5 text-xs">
+                </div>
+                <div>
+                    <label class="block font-bold text-zinc-700 mb-1">ชื่อบริษัท</label>
+                    <input type="text" id="inputCompName" value="บริษัท ทีเรกซ์ ทรานสปอร์ต จำกัด" class="w-full border border-zinc-300 rounded-lg p-2 focus:border-lime-600 outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-zinc-700 mb-1">ที่อยู่บริษัท</label>
+                    <input type="text" id="inputCompAddress" value="เลขที่ 51 ถนนราษฎร์นิมิตร แขวงสามวาตะวันตก เขตคลองสามวา กรุงเทพฯ 10510" class="w-full border border-zinc-300 rounded-lg p-2 focus:border-lime-600 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-zinc-700 mb-1">เบอร์โทรศัพท์</label>
+                        <input type="text" id="inputCompPhone" value="036-551-899, 080-097-9991-2" class="w-full border border-zinc-300 rounded-lg p-2 focus:border-lime-600 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-zinc-700 mb-1">เลขประจำตัวผู้เสียภาษี</label>
+                        <input type="text" id="inputCompTax" value="0103564009786" class="w-full border border-zinc-300 rounded-lg p-2 focus:border-lime-600 outline-none">
+                    </div>
+                </div>
+            </div>
+            <div class="bg-zinc-50 px-5 py-3 flex justify-end gap-2 border-t border-zinc-200">
+                <button onclick="toggleGlobalEditModal()" class="px-4 py-1.5 bg-zinc-200 hover:bg-zinc-300 text-zinc-800 rounded-lg font-medium text-xs">ยกเลิก</button>
+                <button onclick="saveCompanyInfo()" class="px-4 py-1.5 bg-zinc-950 hover:bg-zinc-800 text-[#c7f400] rounded-lg font-bold text-xs">บันทึกข้อมูล</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Page Edit Modal -->
+    <div id="pageEditModal" class="no-print fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-zinc-200 flex flex-col max-h-[88vh]">
+            <div class="bg-zinc-950 text-white px-5 py-3.5 flex justify-between items-center border-b-2 border-[#c7f400]">
+                <h3 id="modalEditTitle" class="font-bold text-sm flex items-center gap-2">แก้ไขข้อมูล</h3>
+                <button onclick="closePageEditModal()" class="text-zinc-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="modalEditForm" class="p-5 space-y-3 text-xs overflow-y-auto flex-1"></div>
+            <div class="bg-zinc-50 px-5 py-3 flex justify-end gap-2 border-t border-zinc-200">
+                <button onclick="closePageEditModal()" class="px-4 py-1.5 bg-zinc-200 hover:bg-zinc-300 text-zinc-800 rounded-lg font-medium text-xs">ยกเลิก</button>
+                <button id="btnSavePageModal" class="px-4 py-1.5 bg-zinc-950 hover:bg-zinc-800 text-[#c7f400] rounded-lg font-bold text-xs">บันทึกการแก้ไข</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Alert / Notification Modal -->
+    <div id="customAlertModal" class="no-print fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-5 border border-zinc-200 text-center">
+            <div id="customAlertIconBg" class="w-11 h-11 bg-lime-100 text-lime-700 rounded-full flex items-center justify-center mx-auto mb-3">
+                <i id="customAlertIcon" class="fa-solid fa-circle-check text-xl"></i>
+            </div>
+            <h4 id="customAlertTitle" class="font-bold text-zinc-900 text-sm mb-1">แจ้งเตือน</h4>
+            <p id="customAlertMessage" class="text-xs text-zinc-600 mb-4 whitespace-pre-line"></p>
+            <button onclick="closeCustomAlert()" class="px-4 py-2 bg-zinc-950 hover:bg-zinc-800 text-[#c7f400] rounded-lg font-bold text-xs w-full">ตกลง</button>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic + Gemini Vision AI Document Intelligence -->
+    <script>
+        const apiKey = ""; // Runtime key provided automatically
+        const GEMINI_MODEL = "gemini-3-flash-preview";
+
+        const pagesState = { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true };
+
+        const pageTitles = {
+            1: "หน้า 1: ภาพถ่ายรถ & สเปก",
+            2: "หน้า 2: ทะเบียน & ภาษี (หัวลาก)",
+            3: "หน้า 3: ทะเบียน & ภาษี (หางลาก)",
+            4: "หน้า 4: ประกัน พ.ร.บ. (หัวลาก)",
+            5: "หน้า 5: ประกัน พ.ร.บ. (หางลาก)",
+            6: "หน้า 6: ประกันภัยสินค้า",
+            7: "หน้า 7: ประกันชั้น 1",
+            8: "หน้า 8: ใบอนุญาตข้ามแดน",
+            9: "หน้า 9: ข้อมูลคนขับรถ"
+        };
+
+        const pageEditSchemas = {
+            1: [
+                { id: 'p1-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p1-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p1-reg', label: 'หมายเลขทะเบียนรถ', type: 'text' },
+                { id: 'p1-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ],
+            2: [
+                { id: 'p2-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p2-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p2-doclabel', label: 'หัวข้อเอกสารสแกนแนบ', type: 'text' },
+                { id: 'p2-reg', label: 'หมายเลขทะเบียนรถ (หัวลาก)', type: 'text' },
+                { id: 'p2-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ],
+            3: [
+                { id: 'p3-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p3-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p3-doclabel', label: 'หัวข้อเอกสารสแกนแนบ', type: 'text' },
+                { id: 'p3-reg', label: 'หมายเลขทะเบียนหางลาก', type: 'text' },
+                { id: 'p3-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ],
+            4: [
+                { id: 'p4-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p4-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p4-doclabel', label: 'หัวข้อเอกสารสแกนแนบ', type: 'text' },
+                { id: 'p4-insurer', label: 'บริษัทผู้รับประกันภัย', type: 'text' },
+                { id: 'p4-policy', label: 'เลขที่กรมธรรม์', type: 'text' },
+                { id: 'p4-period', label: 'ระยะเวลาคุ้มครอง', type: 'text' },
+                { id: 'p4-coverage', label: 'วงเงินความคุ้มครองสูงสุด', type: 'text' },
+                { id: 'p4-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ],
+            5: [
+                { id: 'p5-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p5-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p5-doclabel', label: 'หัวข้อเอกสารสแกนแนบ', type: 'text' },
+                { id: 'p5-insurer', label: 'บริษัทผู้รับประกันภัย (หางลาก)', type: 'text' },
+                { id: 'p5-policy', label: 'เลขที่กรมธรรม์ (หางลาก)', type: 'text' },
+                { id: 'p5-period', label: 'ระยะเวลาคุ้มครอง', type: 'text' },
+                { id: 'p5-coverage', label: 'วงเงินความคุ้มครองสูงสุด', type: 'text' },
+                { id: 'p5-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ],
+            6: [
+                { id: 'p6-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p6-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p6-doclabel', label: 'หัวข้อเอกสารสแกนแนบ', type: 'text' },
+                { id: 'p6-suminsured', label: 'ทุนประกันภัยสินค้า', type: 'text' },
+                { id: 'p6-insurer', label: 'บริษัทผู้รับประกันภัย', type: 'text' },
+                { id: 'p6-policy', label: 'เลขที่กรมธรรม์', type: 'text' },
+                { id: 'p6-scope', label: 'ขอบเขตความคุ้มครองสินค้า', type: 'text' },
+                { id: 'p6-period', label: 'ระยะเวลาคุ้มครอง', type: 'text' },
+                { id: 'p6-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ],
+            7: [
+                { id: 'p7-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p7-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p7-doclabel', label: 'หัวข้อเอกสารสแกนแนบ', type: 'text' },
+                { id: 'p7-type', label: 'ประเภทความคุ้มครอง', type: 'text' },
+                { id: 'p7-thirdparty', label: 'วงเงินคุ้มครองชีวิต/ทรัพย์สิน', type: 'text' },
+                { id: 'p7-damage', label: 'วงเงินคุ้มครองรถหาย/ไฟไหม้', type: 'text' },
+                { id: 'p7-period', label: 'ระยะเวลาประกันภัย', type: 'text' },
+                { id: 'p7-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ],
+            8: [
+                { id: 'p8-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p8-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p8-doclabel', label: 'หัวข้อเอกสารสแกนแนบ', type: 'text' },
+                { id: 'p8-permitno', label: 'Permit No. (เลขที่หนังสืออนุญาต)', type: 'text' },
+                { id: 'p8-operator', label: 'ชื่อผู้รับอนุญาต (Operator)', type: 'text' },
+                { id: 'p8-validity', label: 'ระยะเวลาอนุญาต (Validity)', type: 'text' },
+                { id: 'p8-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ],
+            9: [
+                { id: 'p9-subtitle', label: 'ข้อความหมวดหมู่หัวเรื่อง (Subtitle)', type: 'text' },
+                { id: 'p9-title', label: 'ชื่อหัวข้อเอกสารหลัก (Title)', type: 'text' },
+                { id: 'p9-doclabel1', label: 'หัวข้อเอกสารสแกนแนบ 1 (ใบขับขี่)', type: 'text' },
+                { id: 'p9-doclabel2', label: 'หัวข้อเอกสารสแกนแนบ 2 (บัตรประชาชน)', type: 'text' },
+                { id: 'p9-position', label: 'ตำแหน่งงาน', type: 'text' },
+                { id: 'p9-drivername', label: 'ชื่อ-นามสกุลพนักงาน (ภาษาไทย)', type: 'text' },
+                { id: 'p9-nickname', label: 'ชื่อเล่น (ภาษาไทย)', type: 'text' },
+                { id: 'p9-drivername-en', label: 'Name-Lastname (English)', type: 'text' },
+                { id: 'p9-phone', label: 'เบอร์โทรศัพท์ติดต่อ', type: 'text' },
+                { id: 'p9-idno', label: 'เลขประจำตัวประชาชน', type: 'text' },
+                { id: 'p9-dob', label: 'วัน/เดือน/ปี เกิด (DOB)', type: 'text' },
+                { id: 'p9-licencetype', label: 'ประเภทใบอนุญาตขับขี่', type: 'text' },
+                { id: 'p9-licence-exp', label: 'วันหมดอายุใบขับขี่', type: 'text' },
+                { id: 'p9-id-exp', label: 'วันหมดอายุบัตรประชาชน', type: 'text' },
+                { id: 'p9-hotline', label: 'ข้อความสายด่วน/เบอร์ติดต่อ', type: 'text' },
+                { id: 'p9-footer', label: 'ข้อความท้ายกระดาษ (Footer)', type: 'text' }
+            ]
+        };
+
+        window.onload = function() {
+            renderNavControls();
+            updatePageCounters();
+            initFrameResizeHandles();
+            initDragAndDropUploads();
+        };
+
+        function showCustomAlert(msg, type = 'success') {
+            const titleEl = document.getElementById('customAlertTitle');
+            const iconBg = document.getElementById('customAlertIconBg');
+            const icon = document.getElementById('customAlertIcon');
+
+            if (type === 'error') {
+                titleEl.textContent = 'เกิดข้อผิดพลาด';
+                iconBg.className = 'w-11 h-11 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-3';
+                icon.className = 'fa-solid fa-triangle-exclamation text-xl';
+            } else {
+                titleEl.textContent = 'ดำเนินการสำเร็จ';
+                iconBg.className = 'w-11 h-11 bg-lime-100 text-lime-700 rounded-full flex items-center justify-center mx-auto mb-3';
+                icon.className = 'fa-solid fa-circle-check text-xl';
+            }
+
+            document.getElementById('customAlertMessage').textContent = msg;
+            document.getElementById('customAlertModal').classList.remove('hidden');
+        }
+
+        function closeCustomAlert() {
+            document.getElementById('customAlertModal').classList.add('hidden');
+        }
+
+        function openSmartAiUploadModal() {
+            document.getElementById('smartAiUploadModal').classList.remove('hidden');
+        }
+
+        function closeSmartAiUploadModal() {
+            document.getElementById('smartAiUploadModal').classList.add('hidden');
+        }
+
+        // Convert Image Element or File to Base64 Payload for Gemini Vision API
+        async function getBase64FromImageSource(imgElement) {
+            const src = imgElement.src;
+            if (!src || src.includes('placehold.co')) {
+                throw new Error('กรุณาอัปโหลดรูปภาพเอกสารจริงก่อนสั่งให้ AI วิเคราะห์');
+            }
+            if (src.startsWith('data:')) {
+                const parts = src.split(',');
+                const mimeMatch = parts[0].match(/:(.*?);/);
+                return {
+                    mimeType: mimeMatch ? mimeMatch[1] : 'image/jpeg',
+                    data: parts[1]
+                };
+            }
+            // Fetch external URL and convert via canvas
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+                    resolve({
+                        mimeType: 'image/jpeg',
+                        data: dataUrl.split(',')[1]
+                    });
+                };
+                img.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ภาพได้ กรุณาอัปโหลดภาพจากเครื่องของคุณ'));
+                img.src = src;
+            });
+        }
+
+        // Exponential Backoff Fetch Wrapper
+        async function fetchGeminiWithRetry(url, options, maxRetries = 4) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                    if (response.status === 429 || response.status >= 500) {
+                        if (attempt === maxRetries) throw new Error(`API Error: ${response.status}`);
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    const errText = await response.text();
+                    throw new Error(`API Error ${response.status}: ${errText}`);
+                } catch (err) {
+                    if (attempt === maxRetries) throw err;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // Core AI Document Intelligence Engine
+        async function analyzeImageWithAI(imgId, docType = 'auto', isFromSmartModal = false) {
+            const imgEl = document.getElementById(imgId);
+            if (!imgEl) return;
+
+            const overlay = document.getElementById('aiProcessingOverlay');
+            const statusText = document.getElementById('aiProcessingStatus');
+            overlay.classList.remove('hidden');
+            statusText.textContent = 'กำลังเตรียมข้อมูลภาพความละเอียดสูงส่งให้ AI วิเคราะห์...';
+
+            try {
+                const { mimeType, data } = await getBase64FromImageSource(imgEl);
+                statusText.textContent = 'AI กำลังอ่านตัวอักษร ตัวเลขทะเบียน และรายละเอียดทั้งหมด...';
+
+                const systemPrompt = `คุณคือผู้เชี่ยวชาญด้านเอกสารขนส่งและโลจิสติกส์ของประเทศไทย (T-REX Transport) 
+หน้าที่ของคุณคืออ่านและสกัดข้อมูลจากภาพเอกสารหรือภาพถ่ายรถบรรทุกอย่างละเอียด รอบคอบ และแม่นยำสูงสุด (100% Accuracy)
+กฎสำคัญ:
+1. อ่านข้อความภาษาไทยและภาษาอังกฤษให้ถูกต้องตามต้นฉบับ (เช่น เลขทะเบียนรถ, เลขตัวถัง Chassis, เลขเครื่องยนต์, วันจดทะเบียน, วันหมดอายุ, เลขที่กรมธรรม์, ชื่อ-นามสกุล, เลขบัตรประชาชน)
+2. หากข้อมูลช่องใดไม่ปรากฏในภาพ ให้ส่งค่าเป็นสตริงว่าง "" ห้ามเดาข้อมูลมั่วเด็ดขาด
+3. จัดรูปแบบหน่วยให้ชัดเจน เช่น "8,400 กิโลกรัม", "4,000,000 บาท", "504,000 บาท/คน"
+4. ระบุ detectedType ให้ตรงกับประเภทเอกสารในภาพ:
+   - "registration": รายการจดทะเบียนรถ / เล่มทะเบียนรถ (หัวลาก)
+   - "tax_sticker": ป้ายแสดงการเสียภาษีประจำปี (หัวลาก)
+   - "trailer_registration": รายการจดทะเบียนหางลาก / ส่วนพ่วง
+   - "trailer_tax_sticker": ป้ายแสดงการเสียภาษีประจำปีหางลาก
+   - "compulsory_ins": กรมธรรม์ประกันภัย พ.ร.บ. (หัวลาก)
+   - "trailer_compulsory_ins": กรมธรรม์ประกันภัย พ.ร.บ. (หางลาก)
+   - "cargo_ins": กรมธรรม์ประกันภัยความรับผิดของผู้ขนส่ง / ประกันสินค้า
+   - "motor_ins_1": กรมธรรม์ประกันภัยรถยนต์ภาคสมัครใจ (ประเภท 1 / 2+ / 3)
+   - "intl_permit": หนังสืออนุญาตรถระหว่างประเทศ (เล่มเขียว / International Transport Permit)
+   - "driver_licence": ใบอนุญาตขับรถ (บ.2, บ.3, บ.4, ท.2, ท.3 ฯลฯ)
+   - "id_card": บัตรประจำตัวประชาชน
+   - "vehicle_photo": ภาพถ่ายรถบรรทุกภายนอก`;
+
+                const userPrompt = `วิเคราะห์ภาพนี้ (บริบทเป้าหมาย: ${docType}) และสกัดข้อมูลทั้งหมดลงในโครงสร้าง JSON ตาม Schema ที่กำหนดอย่างละเอียดครบถ้วน`;
+
+                const payload = {
+                    contents: [{
+                        role: "user",
+                        parts: [
+                            { text: userPrompt },
+                            { inlineData: { mimeType: mimeType, data: data } }
+                        ]
+                    }],
+                    systemInstruction: {
+                        parts: [{ text: systemPrompt }]
+                    },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                detectedType: { type: "STRING" },
+                                summaryNote: { type: "STRING" },
+                                registrationNo: { type: "STRING" },
+                                brand: { type: "STRING" },
+                                model: { type: "STRING" },
+                                bodyType: { type: "STRING" },
+                                axleAndWheels: { type: "STRING" },
+                                regDate: { type: "STRING" },
+                                vehicleCategory: { type: "STRING" },
+                                chassisNo: { type: "STRING" },
+                                engineNo: { type: "STRING" },
+                                fuelAndHp: { type: "STRING" },
+                                color: { type: "STRING" },
+                                emptyWeight: { type: "STRING" },
+                                payloadWeight: { type: "STRING" },
+                                gvwWeight: { type: "STRING" },
+                                operatorPermitNo: { type: "STRING" },
+                                operatorPermitExp: { type: "STRING" },
+                                ownerName: { type: "STRING" },
+                                taxExpiryDate: { type: "STRING" },
+                                insurerName: { type: "STRING" },
+                                policyNo: { type: "STRING" },
+                                coveragePeriod: { type: "STRING" },
+                                coverageAmount: { type: "STRING" },
+                                cargoScope: { type: "STRING" },
+                                insuranceClassType: { type: "STRING" },
+                                thirdPartyLimit: { type: "STRING" },
+                                vehicleLossFireLimit: { type: "STRING" },
+                                intlPermitNo: { type: "STRING" },
+                                intlOperatorName: { type: "STRING" },
+                                intlValidity: { type: "STRING" },
+                                driverNameTh: { type: "STRING" },
+                                driverNameEn: { type: "STRING" },
+                                idCardNo: { type: "STRING" },
+                                dob: { type: "STRING" },
+                                licenceType: { type: "STRING" },
+                                licenceExpiry: { type: "STRING" },
+                                idCardExpiry: { type: "STRING" }
+                            }
+                        }
+                    }
+                };
+
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+                const result = await fetchGeminiWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawJson) throw new Error('ไม่ได้รับข้อมูลตอบกลับจาก AI');
+
+                const extracted = JSON.parse(rawJson);
+                const effectiveType = (docType === 'auto' || !docType) ? (extracted.detectedType || 'registration') : docType;
+
+                // If uploaded from Smart Modal, also place the image into the right slot
+                if (isFromSmartModal) {
+                    placeImageIntoTargetSlot(imgEl.src, effectiveType);
+                }
+
+                const updatedFieldsCount = applyExtractedDataToDocument(extracted, effectiveType);
+                overlay.classList.add('hidden');
+
+                const targetPageNum = getPageNumberByDocType(effectiveType);
+                if (targetPageNum) {
+                    scrollToPage(targetPageNum);
+                }
+
+                showCustomAlert(
+                    `AI วิเคราะห์เอกสารเรียบร้อยแล้ว!\n` +
+                    `• ประเภทเอกสาร: ${getDocTypeThaiName(effectiveType)}\n` +
+                    `• อัปเดตข้อมูลอัตโนมัติ: ${updatedFieldsCount} รายการ\n` +
+                    (extracted.summaryNote ? `• สรุปจาก AI: ${extracted.summaryNote}` : '')
+                );
+
+            } catch (error) {
+                overlay.classList.add('hidden');
+                showCustomAlert(error.message || 'ไม่สามารถวิเคราะห์รูปภาพได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', 'error');
+            }
+        }
+
+        function getDocTypeThaiName(type) {
+            const map = {
+                'registration': 'รายการจดทะเบียนรถ - หัวลาก (หน้า 2)',
+                'tax_sticker': 'ป้ายแสดงการเสียภาษีประจำปี - หัวลาก (หน้า 2)',
+                'trailer_registration': 'รายการจดทะเบียนหางลาก (หน้า 3)',
+                'trailer_tax_sticker': 'ป้ายภาษีประจำปีหางลาก (หน้า 3)',
+                'compulsory_ins': 'กรมธรรม์ประกันภัย พ.ร.บ. - หัวลาก (หน้า 4)',
+                'trailer_compulsory_ins': 'กรมธรรม์ประกันภัย พ.ร.บ. - หางลาก (หน้า 5)',
+                'cargo_ins': 'กรมธรรม์ประกันภัยสินค้า (หน้า 6)',
+                'motor_ins_1': 'กรมธรรม์ประกันภัยรถยนต์ ชั้น 1 (หน้า 7)',
+                'intl_permit': 'หนังสืออนุญาตรถระหว่างประเทศ (หน้า 8)',
+                'driver_licence': 'ใบอนุญาตขับรถ (หน้า 9)',
+                'id_card': 'บัตรประจำตัวประชาชน (หน้า 9)',
+                'vehicle_photo': 'ภาพถ่ายรถบรรทุก (หน้า 1)'
+            };
+            return map[type] || 'เอกสารทั่วไป';
+        }
+
+        function getPageNumberByDocType(type) {
+            const map = {
+                'vehicle_photo': 1,
+                'registration': 2,
+                'tax_sticker': 2,
+                'trailer_registration': 3,
+                'trailer_tax_sticker': 3,
+                'compulsory_ins': 4,
+                'trailer_compulsory_ins': 5,
+                'cargo_ins': 6,
+                'motor_ins_1': 7,
+                'intl_permit': 8,
+                'driver_licence': 9,
+                'id_card': 9
+            };
+            return map[type] || null;
+        }
+
+        function placeImageIntoTargetSlot(dataUrl, effectiveType) {
+            const slotMap = {
+                'vehicle_photo': 'p1-img1',
+                'registration': 'p2-doc-img',
+                'tax_sticker': 'p2-tax-img',
+                'trailer_registration': 'p3-doc-img',
+                'trailer_tax_sticker': 'p3-tax-img',
+                'compulsory_ins': 'p4-doc-img',
+                'trailer_compulsory_ins': 'p5-doc-img',
+                'cargo_ins': 'p6-doc-img',
+                'motor_ins_1': 'p7-doc-img',
+                'intl_permit': 'p8-doc-img',
+                'driver_licence': 'p9-licence-img',
+                'id_card': 'p9-idcard-img'
+            };
+            const targetImgId = slotMap[effectiveType];
+            if (targetImgId) {
+                const targetImg = document.getElementById(targetImgId);
+                if (targetImg) targetImg.src = dataUrl;
+            }
+        }
+
+        function setFieldWithFlash(elementId, value) {
+            if (!value || typeof value !== 'string') return false;
+            const trimmed = value.trim();
+            if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return false;
+
+            const el = document.getElementById(elementId);
+            if (!el) return false;
+
+            el.textContent = trimmed;
+            el.classList.remove('ai-updated-flash');
+            void el.offsetWidth; // trigger reflow
+            el.classList.add('ai-updated-flash');
+            return true;
+        }
+
+        function applyExtractedDataToDocument(d, effectiveType) {
+            let count = 0;
+
+            // Cross-page sync for Registration Number when detected
+            if (d.registrationNo) {
+                if (effectiveType === 'trailer_registration' || effectiveType === 'trailer_tax_sticker') {
+                    if (setFieldWithFlash('p3-reg', d.registrationNo)) count++;
+                } else if (effectiveType !== 'trailer_compulsory_ins') {
+                    if (setFieldWithFlash('p1-reg', d.registrationNo)) count++;
+                    if (setFieldWithFlash('p2-reg', d.registrationNo)) count++;
+                }
+            }
+
+            if (effectiveType === 'compulsory_ins') {
+                if (setFieldWithFlash('p4-insurer', d.insurerName)) count++;
+                if (setFieldWithFlash('p4-policy', d.policyNo)) count++;
+                if (setFieldWithFlash('p4-period', d.coveragePeriod)) count++;
+                if (setFieldWithFlash('p4-coverage', d.coverageAmount)) count++;
+            }
+
+            if (effectiveType === 'trailer_compulsory_ins') {
+                if (setFieldWithFlash('p5-insurer', d.insurerName)) count++;
+                if (setFieldWithFlash('p5-policy', d.policyNo)) count++;
+                if (setFieldWithFlash('p5-period', d.coveragePeriod)) count++;
+                if (setFieldWithFlash('p5-coverage', d.coverageAmount)) count++;
+            }
+
+            if (effectiveType === 'cargo_ins') {
+                if (setFieldWithFlash('p6-suminsured', d.coverageAmount)) count++;
+                if (setFieldWithFlash('p6-insurer', d.insurerName)) count++;
+                if (setFieldWithFlash('p6-policy', d.policyNo)) count++;
+                if (setFieldWithFlash('p6-scope', d.cargoScope)) count++;
+                if (setFieldWithFlash('p6-period', d.coveragePeriod)) count++;
+            }
+
+            if (effectiveType === 'motor_ins_1') {
+                if (setFieldWithFlash('p7-type', d.insuranceClassType || d.insurerName)) count++;
+                if (setFieldWithFlash('p7-thirdparty', d.thirdPartyLimit)) count++;
+                if (setFieldWithFlash('p7-damage', d.vehicleLossFireLimit)) count++;
+                if (setFieldWithFlash('p7-period', d.coveragePeriod)) count++;
+            }
+
+            if (effectiveType === 'intl_permit') {
+                if (setFieldWithFlash('p8-permitno', d.intlPermitNo)) count++;
+                if (setFieldWithFlash('p8-operator', d.intlOperatorName)) count++;
+                if (setFieldWithFlash('p8-validity', d.intlValidity)) count++;
+            }
+
+            if (effectiveType === 'driver_licence') {
+                if (setFieldWithFlash('p9-drivername', d.driverNameTh)) count++;
+                if (setFieldWithFlash('p9-drivername-en', d.driverNameEn)) count++;
+                if (setFieldWithFlash('p9-idno', d.idCardNo)) count++;
+                if (setFieldWithFlash('p9-dob', d.dob)) count++;
+                if (setFieldWithFlash('p9-licencetype', d.licenceType)) count++;
+                if (setFieldWithFlash('p9-licence-exp', d.licenceExpiry ? `หมดอายุ: ${d.licenceExpiry}` : '')) count++;
+            }
+
+            if (effectiveType === 'id_card') {
+                if (setFieldWithFlash('p9-drivername', d.driverNameTh)) count++;
+                if (setFieldWithFlash('p9-drivername-en', d.driverNameEn)) count++;
+                if (setFieldWithFlash('p9-idno', d.idCardNo)) count++;
+                if (setFieldWithFlash('p9-dob', d.dob)) count++;
+                if (setFieldWithFlash('p9-id-exp', d.idCardExpiry ? `หมดอายุ: ${d.idCardExpiry}` : '')) count++;
+            }
+
+            return count;
+        }
+
+        // Handle upload from Smart AI Modal
+        function handleSmartAiModalUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const selectedDocType = document.getElementById('smartAiDocTypeSelect').value;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                closeSmartAiUploadModal();
+                // Create temporary image holder for analysis
+                const tempImg = document.createElement('img');
+                tempImg.id = 'temp-smart-ai-img';
+                tempImg.src = e.target.result;
+                tempImg.style.display = 'none';
+                document.body.appendChild(tempImg);
+
+                analyzeImageWithAI('temp-smart-ai-img', selectedDocType, true).finally(() => {
+                    tempImg.remove();
+                });
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        // Preset height adjustment for Page 1 photo grid (6 photos)
+        function setPage1FrameHeight(heightPx) {
+            document.querySelectorAll('.p1-photo-box').forEach(box => {
+                box.style.height = `${heightPx}px`;
+            });
+        }
+
+        // Toggle between Natural Proportion (contain) and Full Fill (cover) per image
+        function toggleImageFitMode(imgId, btnEl) {
+            const img = document.getElementById(imgId);
+            if (!img) return;
+            const isCurrentlyFill = img.classList.contains('img-fill-mode');
+            if (isCurrentlyFill) {
+                img.classList.remove('img-fill-mode');
+                btnEl.innerHTML = '<i class="fa-solid fa-expand"></i> พอดีภาพ';
+            } else {
+                img.classList.add('img-fill-mode');
+                btnEl.innerHTML = '<i class="fa-solid fa-compress"></i> เต็มกรอบ';
+            }
+        }
+
+        // Interactive Drag-to-Resize Frame Height
+        function initFrameResizeHandles() {
+            let activeHandle = null;
+            let targetBox = null;
+            let syncClass = null;
+            let startY = 0;
+            let startHeight = 0;
+
+            document.querySelectorAll('.frame-resize-handle').forEach(handle => {
+                handle.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    activeHandle = handle;
+                    activeHandle.classList.add('resizing');
+                    const targetId = handle.getAttribute('data-target');
+                    syncClass = handle.getAttribute('data-sync');
+                    targetBox = document.getElementById(targetId);
+                    if (!targetBox) return;
+
+                    startY = e.clientY;
+                    startHeight = targetBox.getBoundingClientRect().height;
+                    document.body.style.cursor = 'ns-resize';
+                });
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!activeHandle || !targetBox) return;
+                const deltaY = e.clientY - startY;
+                const newHeight = Math.max(120, Math.min(600, Math.round(startHeight + deltaY)));
+                
+                if (syncClass) {
+                    document.querySelectorAll(`.${syncClass}`).forEach(el => {
+                        el.style.height = `${newHeight}px`;
+                    });
+                } else {
+                    targetBox.style.height = `${newHeight}px`;
+                }
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (activeHandle) {
+                    activeHandle.classList.remove('resizing');
+                    activeHandle = null;
+                    targetBox = null;
+                    syncClass = null;
+                    document.body.style.cursor = '';
+                }
+            });
+        }
+
+        // Support Drag & Drop Image directly onto any image frame (with AI Auto-Fill)
+        function initDragAndDropUploads() {
+            document.querySelectorAll('.img-card-container').forEach(container => {
+                const img = container.querySelector('img');
+                if (!img) return;
+                const docType = container.getAttribute('data-doc-type') || null;
+
+                container.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    container.classList.add('drag-over');
+                });
+
+                container.addEventListener('dragleave', () => {
+                    container.classList.remove('drag-over');
+                });
+
+                container.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    container.classList.remove('drag-over');
+                    const file = e.dataTransfer.files[0];
+                    if (file && file.type.startsWith('image/')) {
+                        loadFileToImage(file, img.id, docType);
+                    }
+                });
+            });
+        }
+
+        function loadFileToImage(file, targetImgId, docType = null) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const imgElement = document.getElementById(targetImgId);
+                if (imgElement) {
+                    imgElement.src = e.target.result;
+                    imgElement.classList.remove('img-fill-mode');
+
+                    const autoAiEnabled = document.getElementById('globalAiAutoToggle')?.checked;
+                    if (autoAiEnabled && docType) {
+                        analyzeImageWithAI(targetImgId, docType, false);
+                    }
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updatePageCounters() {
+            const activePages = Object.keys(pagesState).filter(num => pagesState[num]);
+            const totalActive = activePages.length;
+
+            let currentCount = 0;
+            for (let i = 1; i <= 9; i++) {
+                const pageEl = document.getElementById(`page-${i}`);
+                if (pageEl) {
+                    const counterLabel = pageEl.querySelector('.page-counter-label');
+                    if (pagesState[i]) {
+                        currentCount++;
+                        if (counterLabel) {
+                            counterLabel.textContent = `หน้า ${currentCount} จาก ${totalActive}`;
+                        }
+                    }
+                }
+            }
+        }
+
+        function renderNavControls() {
+            const container = document.getElementById('page-nav-container');
+            container.innerHTML = '';
+
+            for (let i = 1; i <= 9; i++) {
+                const navItem = document.createElement('div');
+                navItem.className = `flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                    pagesState[i] ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-zinc-50 border-zinc-200 text-zinc-400 line-through'
+                }`;
+
+                navItem.innerHTML = `
+                    <button onclick="scrollToPage(${i})" class="hover:text-lime-700 whitespace-nowrap pdf-text-fix font-semibold">
+                        ${pageTitles[i]}
+                    </button>
+                    <input type="checkbox" ${pagesState[i] ? 'checked' : ''} onchange="togglePageActive(${i}, this.checked)" class="ml-1 rounded text-lime-600 focus:ring-lime-500 cursor-pointer">
+                `;
+                container.appendChild(navItem);
+            }
+        }
+
+        function scrollToPage(pageNumber) {
+            const el = document.getElementById(`page-${pageNumber}`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function togglePageActive(pageNumber, isActive) {
+            pagesState[pageNumber] = isActive;
+            const pageEl = document.getElementById(`page-${pageNumber}`);
+            if (isActive) {
+                pageEl.classList.remove('hidden');
+            } else {
+                pageEl.classList.add('hidden');
+            }
+            renderNavControls();
+            updatePageCounters();
+        }
+
+        function changeImage(event, targetImgId, docType = null) {
+            const file = event.target.files[0];
+            if (file) {
+                loadFileToImage(file, targetImgId, docType);
+            }
+        }
+
+        function toggleGlobalEditModal() {
+            document.getElementById('companyModal').classList.toggle('hidden');
+        }
+
+        function handleLogoUpload(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    for (let i = 1; i <= 9; i++) {
+                        const logoImg = document.getElementById(`logo-preview-${i}`);
+                        if (logoImg) logoImg.src = e.target.result;
+                    }
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function saveCompanyInfo() {
+            const name = document.getElementById('inputCompName').value;
+            const addr = document.getElementById('inputCompAddress').value;
+            const phone = document.getElementById('inputCompPhone').value;
+            const tax = document.getElementById('inputCompTax').value;
+
+            document.querySelectorAll('.company-name').forEach(el => el.textContent = name);
+            document.querySelectorAll('.company-address').forEach(el => el.textContent = addr);
+            document.querySelectorAll('.company-phone').forEach(el => el.textContent = `โทรศัพท์: ${phone} | เลขประจำตัวผู้เสียภาษี: ${tax}`);
+
+            toggleGlobalEditModal();
+        }
+
+        function openPageEditModal(pageNumber) {
+            const schema = pageEditSchemas[pageNumber];
+            if (!schema) return;
+
+            const modal = document.getElementById('pageEditModal');
+            const formContainer = document.getElementById('modalEditForm');
+            const titleEl = document.getElementById('modalEditTitle');
+
+            titleEl.innerHTML = `<i class="fa-solid fa-file-pen text-[#c7f400]"></i> แก้ไขข้อมูล - ${pageTitles[pageNumber]}`;
+            formContainer.innerHTML = '';
+
+            schema.forEach(field => {
+                const fieldEl = document.getElementById(field.id);
+                const currentValue = fieldEl ? fieldEl.textContent.trim() : '';
+
+                const fieldGroup = document.createElement('div');
+                fieldGroup.innerHTML = `
+                    <label class="block font-bold text-zinc-700 mb-1">${field.label}</label>
+                    <input type="text" data-target-id="${field.id}" value="${currentValue}" class="w-full border border-zinc-300 rounded-lg p-2 focus:ring-2 focus:ring-lime-500 outline-none">
+                `;
+                formContainer.appendChild(fieldGroup);
+            });
+
+            document.getElementById('btnSavePageModal').onclick = function() {
+                savePageEditModal(pageNumber);
+            };
+
+            modal.classList.remove('hidden');
+        }
+
+        function closePageEditModal() {
+            document.getElementById('pageEditModal').classList.add('hidden');
+        }
+
+        function savePageEditModal(pageNumber) {
+            const inputs = document.querySelectorAll('#modalEditForm input');
+            inputs.forEach(input => {
+                const targetId = input.getAttribute('data-target-id');
+                const targetEl = document.getElementById(targetId);
+                if (targetEl) targetEl.textContent = input.value;
+            });
+            closePageEditModal();
+        }
+
+        // Single Page PDF Export Engine
+        function exportSinglePagePDF(pageNumber) {
+            updatePageCounters();
+            const sourceElement = document.getElementById(`page-${pageNumber}`);
+            if (!sourceElement) return;
+
+            const elementClone = sourceElement.cloneNode(true);
+            elementClone.querySelectorAll('.no-print').forEach(el => el.remove());
+            elementClone.style.margin = "0 auto";
+            elementClone.style.boxShadow = "none";
+            elementClone.style.width = "210mm";
+            elementClone.style.height = "287mm";
+
+            const opt = {
+                margin: 0,
+                filename: `Truck_Profile_Page_${pageNumber}.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { 
+                    scale: 2, 
+                    useCORS: true, 
+                    logging: false,
+                    letterRendering: true,
+                    scrollX: 0,
+                    scrollY: 0
+                },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: 'avoid-all' }
+            };
+
+            html2pdf().set(opt).from(elementClone).save();
+        }
+
+        // Native Browser Print Engine
+        function printBrowserPDF() {
+            updatePageCounters();
+            window.print();
+        }
+
+        // All Pages PDF Export Engine
+        function exportAllPagesPDF() {
+            updatePageCounters();
+
+            const exportContainer = document.createElement('div');
+            
+            for (let i = 1; i <= 9; i++) {
+                if (pagesState[i]) {
+                    const pageClone = document.getElementById(`page-${i}`).cloneNode(true);
+                    pageClone.querySelectorAll('.no-print').forEach(el => el.remove());
+                    pageClone.classList.remove('hidden');
+                    pageClone.style.margin = "0 auto";
+                    pageClone.style.boxShadow = "none";
+                    pageClone.style.width = "210mm";
+                    pageClone.style.height = "287mm";
+                    exportContainer.appendChild(pageClone);
+                }
+            }
+
+            if (exportContainer.children.length === 0) {
+                showCustomAlert('กรุณาเลือกเปิดใช้งานอย่างน้อย 1 หน้าเพื่อทำการบันทึก PDF', 'error');
+                return;
+            }
+
+            const opt = {
+                margin: 0,
+                filename: `Truck_Complete_Profile.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { 
+                    scale: 2, 
+                    useCORS: true, 
+                    logging: false, 
+                    scrollX: 0,
+                    scrollY: 0,
+                    letterRendering: true
+                },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: 'avoid-all', before: '.a4-page:not(:first-child)' }
+            };
+
+            html2pdf().set(opt).from(exportContainer).save();
+        }
+    </script>
+</body>
+</html>
